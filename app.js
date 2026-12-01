@@ -980,12 +980,12 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
     }
 
     const dishHTML = dishes.length ? `
-      <h3 class="section-title">What did you have?</h3>
+      <h3 class="section-title">What did you have?${dishes.length > 5 ? ` (${dishes.length})` : ''}</h3>
       ${dishes.slice(0, 5).map(p => `
         <form class="card dish-form" data-id="${esc(p.id)}" autocomplete="off">
-          <p class="dish-head"><strong>${esc(p.shop)}</strong> <span class="muted small">· ${esc(dayLabel(new Date(p.date)))} · ${money(p.amount)}</span></p>
+          <p class="dish-head">${p.category === 'drinks' ? '🥤 What did you drink at' : '🍽️ What did you have at'} <strong>${esc(p.shop)}</strong>? <span class="muted small">${esc(dayLabel(new Date(p.date)))} · ${money(p.amount)}</span></p>
           <div class="add-person">
-            <input name="dish" placeholder="e.g. Chicken katsu curry, gyoza" maxlength="120" aria-label="What you had at ${esc(p.shop)}">
+            <input name="dish" placeholder="${p.category === 'drinks' ? 'e.g. Oat flat white, large' : 'e.g. Chicken katsu curry, gyoza'}" maxlength="120" aria-label="What you had at ${esc(p.shop)}">
             <button class="btn primary" type="submit">Add</button>
           </div>
           <button class="linkish small" type="button" data-action="skip-dish" data-id="${esc(p.id)}">Skip this one</button>
@@ -2077,6 +2077,18 @@ Reply with JSON only, in exactly this shape:
     }
     save();
   }
+
+  // Meals and drinks saved before nutrition existed (or with no items yet): ask about recent ones.
+  function askAboutRecentDishes() {
+    const since = Date.now() - 14 * DAY_MS;
+    let changed = false;
+    for (const p of data.payments) {
+      if (p.nutri === null && !p.items.length && isFoodPayment(p) && p.category !== 'groceries'
+        && new Date(p.date).getTime() >= since) { p.nutri = 'needs-dish'; changed = true; }
+    }
+    if (changed) save();
+  }
+  askAboutRecentDishes();
   requeueNutrition(true);
 
   route();

@@ -1,6 +1,6 @@
 // Vida service worker: network first, so updates show up straight away;
 // falls back to the saved copy when offline.
-const CACHE = 'vida-v6';
+const CACHE = 'vida-v7';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
