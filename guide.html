@@ -96,6 +96,11 @@
       background: var(--surface); border: 1px solid var(--line);
     }
     footer { max-width: 980px; margin: 0 auto; padding: 0 16px 48px; color: var(--muted); font-size: 14px; }
+    section.step.solo { grid-template-columns: 1fr; }
+    .step h3 { font-size: 18px; margin: 22px 0 6px; }
+    .code { font: 600 15px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface); border: 1px solid var(--line); padding: 10px 12px; border-radius: 10px; margin: 8px 0; overflow-wrap: anywhere; }
+    .code em { color: var(--accent); font-style: normal; }
+    code { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
   </style>
 </head>
 <body>
@@ -117,6 +122,7 @@
     <a href="#spending">Spending</a>
     <a href="#food">Food</a>
     <a href="#settings">Settings</a>
+    <a href="#applepay">Apple Pay</a>
   </nav>
 
   <main>
@@ -230,6 +236,52 @@
         <p class="tip">🔒 Your payments, receipts and profile never leave your phone. Only a cropped receipt photo, or item names for nutrition, are sent to the AI when needed.</p>
       </div>
       <div class="phones"><figure><div class="phone"><img src="guide/img/settings.png" alt="The About you form in Settings with age, sex, height, weight, activity and diet" loading="lazy"></div><figcaption>About you</figcaption></figure></div>
+    </section>
+    <section class="step solo" id="applepay">
+      <div>
+        <span class="num">8</span>
+        <h2>Bring in Apple Pay payments automatically</h2>
+        <p>An iPhone Shortcut notes each Apple Pay payment you make in a shop (shop, amount and time only, never card details) in a small file in your iCloud Drive. Vida imports new ones when you tap <strong>Import</strong>. It takes about 10 minutes to set up, once.</p>
+
+        <h3>A. Create the automation</h3>
+        <ol>
+          <li>Open the <strong>Shortcuts</strong> app and tap the <strong>Automation</strong> tab, then <strong>+</strong> (or <strong>New Automation</strong>).</li>
+          <li>Scroll to and tap <strong>Wallet</strong>. Choose your cards (or all of them), pick <strong>Run Immediately</strong>, and tap <strong>Next</strong>.</li>
+          <li>Tap <strong>New Blank Automation</strong> (or <strong>Create New Shortcut</strong>).</li>
+        </ol>
+
+        <h3>B. Add these 3 actions, in order</h3>
+        <ol>
+          <li><strong>Text</strong>: search for “Text” and add it. In the box, build exactly:
+            <p class="code">VIDA|<em>Current Date</em>|<em>Merchant</em>|<em>Amount</em></p>
+            <ul>
+              <li>Type <code>VIDA|</code></li>
+              <li>Tap the variables bar above the keyboard, choose <strong>Current Date</strong>, then tap the blue <em>Current Date</em> bubble and set <strong>Date Format</strong> to <strong>ISO 8601</strong>.</li>
+              <li>Type <code>|</code>, insert <strong>Shortcut Input</strong>, tap it and choose <strong>Merchant</strong>.</li>
+              <li>Type <code>|</code>, insert <strong>Shortcut Input</strong> again, tap it and choose <strong>Amount</strong>.</li>
+            </ul>
+          </li>
+          <li><strong>Append to Text File</strong>: append the <em>Text</em> to the file path <code>Vida/payments.txt</code>. Make sure <strong>Make New Line</strong> is on.</li>
+          <li><strong>Show Notification</strong> (optional): “Saved for Vida: <em>Merchant</em> <em>Amount</em>”.</li>
+        </ol>
+        <p>Tap <strong>Done</strong>. The first time it runs, iOS may ask to let Shortcuts use iCloud Drive: tap <strong>Allow</strong>.</p>
+
+        <h3>C. Test it without spending money</h3>
+        <ol>
+          <li>In the <strong>Shortcuts</strong> tab, tap <strong>+</strong> to make a normal shortcut called <strong>Vida test payment</strong>.</li>
+          <li>Add <strong>Ask for Input</strong> (Text, prompt “Shop”), then another <strong>Ask for Input</strong> (Number, prompt “Amount”).</li>
+          <li>Add the same <strong>Text</strong> action, using <em>Provided Input</em> for the shop and the amount instead of Merchant and Amount. Then add the same <strong>Append to Text File</strong> to <code>Vida/payments.txt</code>.</li>
+          <li>Run it, type “Costa Coffee” and 3.65, then import in Vida. It should appear in your Inbox.</li>
+        </ol>
+
+        <h3>D. Import into Vida</h3>
+        <ol>
+          <li>In Vida, open the <strong>Inbox</strong> (or <strong>Settings → Apple Pay</strong>) and tap <strong>📲 Import Apple Pay payments</strong>.</li>
+          <li>Tap <strong>Browse</strong> → <strong>iCloud Drive</strong> → <strong>Shortcuts</strong> → <strong>Vida</strong> → <strong>payments.txt</strong>.</li>
+          <li>New payments land in the Inbox, with the category you used last time for that shop highlighted. Import as often as you like: payments already imported, or already typed in by hand, are skipped.</li>
+        </ol>
+        <p class="tip">💡 Only Apple Pay tapped in shops is captured. Add online orders, card and cash payments with <strong>+</strong> as usual. Menu names can differ slightly between iOS versions; look for the closest match.</p>
+      </div>
     </section>
   </main>
 

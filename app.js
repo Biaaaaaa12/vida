@@ -4,10 +4,15 @@
    receipt reading, items, bill splitting and money owed.
    All data lives in this browser's localStorage on this device only. */
 (() => {
+  // The preview site (…/vida-preview/) is for testing new features: it keeps all its data
+  // under its own names, so it can never touch the real app's data.
+  const PREVIEW = /\/vida-preview(\/|$)/.test(location.pathname);
+  const NS = PREVIEW ? 'vida-preview:' : 'vida:';
+
   // Demo mode keeps its sample data under its own key, so your real data is never touched.
-  const REAL_KEY = 'vida:data:v1';
-  const DEMO_KEY = 'vida:demo:v1';
-  const DEMO_FLAG = 'vida:demo-on';
+  const REAL_KEY = `${NS}data:v1`;
+  const DEMO_KEY = `${NS}demo:v1`;
+  const DEMO_FLAG = `${NS}demo-on`;
   const DEMO = (() => { try { return localStorage.getItem(DEMO_FLAG) === '1'; } catch { return false; } })();
   const STORAGE_KEY = DEMO ? DEMO_KEY : REAL_KEY;
 
@@ -26,7 +31,7 @@
   }
   // A link like …/vida/?demo=1 opens straight into the demo.
   if (new URLSearchParams(location.search).get('demo') === '1' && !DEMO && window.VidaDemo) { startDemo(); return; }
-  const KEY_STORAGE = 'vida:openrouter-key';   // OpenRouter key, kept apart from data and never exported
+  const KEY_STORAGE = `${NS}openrouter-key`;   // OpenRouter key, kept apart from data and never exported
   const DAY_MS = 864e5;
   const WEEK_MS = 7 * DAY_MS;
 
@@ -195,7 +200,7 @@
   /* ---------- Storage ---------- */
   let storageOk = true;
 
-  const fresh = () => ({ version: 3, payments: [], profile: null, settings: { lastBackupAt: null, backupSnoozeUntil: null, scans: 0, aiModel: 'free', recapDismissed: null } });
+  const fresh = () => ({ version: 3, payments: [], profile: null, settings: { lastBackupAt: null, backupSnoozeUntil: null, scans: 0, aiModel: 'free', recapDismissed: null, applePay: { keys: [], lastImportAt: null } } });
 
   /** Item nutrition: { food, grams, kcal, protein, … } for the whole line as bought. */
   function normaliseNutrition(n) {
@@ -239,6 +244,7 @@
       category: CAT[p.category] ? p.category : null,
       note: String(p.note || '').slice(0, 140),
       createdAt: p.createdAt || new Date().toISOString(),
+      via: p.via === 'applepay' ? 'applepay' : null,     // added by the Apple Pay import
       paidBy: p.paidBy ? cleanName(p.paidBy) || null : null,
       split: ['equal', 'items'].includes(p.split) ? p.split : 'none',
       people,
@@ -267,6 +273,10 @@
         scans: Number.isFinite(s.scans) ? s.scans : 0,
         aiModel: s.aiModel === 'cheap' ? 'cheap' : 'free',
         recapDismissed: typeof s.recapDismissed === 'string' ? s.recapDismissed : null,
+        applePay: {
+          keys: Array.isArray(s.applePay?.keys) ? s.applePay.keys.filter(k => typeof k === 'string').slice(-3000) : [],
+          lastImportAt: typeof s.applePay?.lastImportAt === 'string' ? s.applePay.lastImportAt : null,
+        },
       },
     };
   }
@@ -629,6 +639,7 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
     if (p.paidBy) extra.push(`${p.paidBy} paid`);
     else if (isShared(p)) extra.push(`your share of ${money(p.amount)}`);
     if (p.items.length) extra.push(`${p.items.length} item${p.items.length > 1 ? 's' : ''}`);
+    if (p.via === 'applepay') extra.push('Apple Pay');
     if (p.note) extra.push(p.note);
     return `<button class="row" type="button" data-action="edit" data-id="${esc(p.id)}">
       <span class="row-icon" style="--c:${c.color}" aria-hidden="true">${c.emoji}</span>
@@ -776,25 +787,41 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
       <div class="rows">${recent.map(p => rowHTML(p)).join('')}</div>`;
   }
 
+  function importBar() {
+    const last = data.settings.applePay.lastImportAt;
+    return `<div class="import-bar">
+      <button class="btn secondary" type="button" data-action="import-applepay">📲 Import Apple Pay payments</button>
+      <span class="muted small">${last ? `Last import: ${esc(timeLabel(last))}` : 'Set it up in Settings → Apple Pay'}</span>
+    </div>`;
+  }
+
+  /** The category last used for this shop, if any. */
+  const suggestedCategory = shop => [...data.payments].sort(byDateDesc)
+    .find(x => x.category && x.shop.toLowerCase() === shop.toLowerCase())?.category || null;
+
   function inboxView() {
     const list = uncategorised();
     if (!list.length) {
-      return `<div class="empty"><div class="big">✨</div><h2>All sorted</h2>
-        <p>Payments you save with “Sort later” appear here.</p></div>`;
+      return `${importBar()}<div class="empty"><div class="big">✨</div><h2>All sorted</h2>
+        <p>Payments you save with “Sort later”, or import from Apple Pay, appear here.</p></div>`;
     }
-    return `<p class="muted small" style="margin:0 4px 12px">Tap a category to sort each payment.</p>
-      ${list.map(p => `
+    return `${importBar()}<p class="muted small" style="margin:0 4px 12px">Tap a category to sort each payment.</p>
+      ${list.map(p => {
+        const sug = suggestedCategory(p.shop);
+        const cats = sug ? [CAT[sug], ...CATEGORIES.filter(c => c.id !== sug)] : CATEGORIES;
+        return `
       <article class="inbox-card" data-id="${esc(p.id)}">
         <div class="inbox-top">
-          <div><strong>${esc(p.shop)}</strong><div class="muted small">${esc(timeLabel(p.date))}</div></div>
+          <div><strong>${esc(p.shop)}</strong><div class="muted small">${esc(timeLabel(p.date))}${p.via === 'applepay' ? ' · Apple Pay' : ''}</div></div>
           <span class="amt">${money(p.amount)}</span>
         </div>
         <div class="chips">
-          ${CATEGORIES.map(c => `<button class="chip" type="button" data-action="quick-cat" data-id="${esc(p.id)}" data-cat="${c.id}">
-            <span aria-hidden="true">${c.emoji}</span>${esc(c.name)}</button>`).join('')}
+          ${cats.map(c => `<button class="chip${c.id === sug ? ' suggested' : ''}" type="button" data-action="quick-cat" data-id="${esc(p.id)}" data-cat="${c.id}">
+            <span aria-hidden="true">${c.emoji}</span>${esc(c.name)}${c.id === sug ? ' <span class="sug-tag">last time</span>' : ''}</button>`).join('')}
           <button class="chip" type="button" data-action="edit" data-id="${esc(p.id)}">Edit…</button>
         </div>
-      </article>`).join('')}`;
+      </article>`;
+      }).join('')}`;
   }
 
   function peopleView() {
@@ -952,6 +979,16 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
           <button class="btn primary block" type="submit">Save</button>
         </form>
         <p class="muted small" style="margin-bottom:0">${pr ? 'Your' : 'Default (general UK adult)'} daily amounts: about <strong>${fmtNum(t.kcal, 'kcal')}</strong> · ${fmtNum(t.protein, 'g')} protein · ${fmtNum(t.fibre, 'g')} fibre · ${fmtNum(t.iron, 'mg')} iron. Estimates for guidance, not medical advice.</p>
+      </section>
+
+      <h3 class="section-title">Apple Pay</h3>
+      <section class="card">
+        <p style="margin-top:0">An iPhone Shortcut can note every Apple Pay payment you make in shops (shop, amount and time only) in a file in your iCloud Drive. Tap <strong>Import</strong> to bring new ones into your Inbox. Payments you’ve already imported or typed in are skipped.</p>
+        <p class="muted small">${data.settings.applePay.lastImportAt ? `Last import: <strong>${esc(timeLabel(data.settings.applePay.lastImportAt))}</strong>` : 'Not imported yet.'}</p>
+        <div class="btn-row">
+          <button class="btn primary" type="button" data-action="import-applepay">📲 Import payments</button>
+          <a class="btn secondary" href="guide.html#applepay">Set up the Shortcut</a>
+        </div>
       </section>
 
       <h3 class="section-title">Backup</h3>
@@ -1206,7 +1243,8 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
   function render() {
     $('#title').textContent = TITLES[ui.tab];
     $$('.tab').forEach(t => t.setAttribute('aria-current', t.dataset.tab === ui.tab ? 'page' : 'false'));
-    $('#view').innerHTML = (DEMO ? demoBar() : '') + VIEWS[ui.tab]();
+    $('#view').innerHTML = (PREVIEW ? '<div class="preview-bar">🧪 <strong>Preview version</strong> · for testing. Its data is separate from your real Vida.</div>' : '')
+      + (DEMO ? demoBar() : '') + VIEWS[ui.tab]();
     const n = uncategorised().length;
     const badge = $('#inbox-badge');
     badge.hidden = !n;
@@ -1975,6 +2013,95 @@ Reply with JSON only, in exactly this shape:
   // Link inside the sheet's scan message that jumps to Settings.
   $('#f-more-body').addEventListener('click', e => { if (e.target.closest('[data-close-sheet]')) closeSheet(); });
 
+  /* ---------- Apple Pay import ----------
+     The Shortcut appends one line per payment to iCloud Drive/Shortcuts/Vida/payments.txt:
+       VIDA|2026-12-01T08:55:12+00:00|COSTA COFFEE 43021|£3.65                         */
+  const MERCHANTS = [
+    [/^tfl\b|transport for london/i, 'TfL'], [/^tesco/i, 'Tesco'], [/^sainsbury/i, "Sainsbury's"],
+    [/^asda\b/i, 'Asda'], [/^(m\s?&\s?s|marks\s?(&|and)\s?spencer)/i, 'M&S'], [/^waitrose/i, 'Waitrose'],
+    [/^co-?op\b/i, 'Co-op'], [/^lidl/i, 'Lidl'], [/^aldi/i, 'Aldi'], [/^morrisons/i, 'Morrisons'],
+    [/^pret\b/i, 'Pret'], [/^costa\b/i, 'Costa Coffee'], [/^starbucks/i, 'Starbucks'], [/^caff?e\s?nero/i, 'Caffè Nero'],
+    [/^greggs/i, 'Greggs'], [/^mcdonald/i, "McDonald's"], [/^itsu\b/i, 'Itsu'], [/^wagamama/i, 'Wagamama'],
+    [/^nando/i, "Nando's"], [/^leon\b/i, 'Leon'], [/^boots\b/i, 'Boots'], [/^deliveroo/i, 'Deliveroo'],
+    [/^uber\s*\*?\s*eats/i, 'Uber Eats'], [/^uber\b/i, 'Uber'], [/^just\s?eat/i, 'Just Eat'],
+    [/^(amzn|amazon)/i, 'Amazon'], [/^trainline/i, 'Trainline'], [/^zara\b/i, 'Zara'], [/^uniqlo/i, 'Uniqlo'],
+  ];
+
+  /** "SQ *COSTA COFFEE 43021 LONDON GB" → "Costa Coffee" */
+  function tidyMerchant(raw) {
+    let s = String(raw || '').replace(/\s+/g, ' ').trim();
+    s = s.replace(/^(sq|sumup|zettle|i?zettle|ztl|sp|paypal|pp|crv|lsp|tst|cko|stripe)\s*\*\s*/i, '');
+    for (const [re, name] of MERCHANTS) if (re.test(s)) return name;
+    s = s.replace(/[#*]+/g, ' ')
+      .replace(/\b(ltd|limited|plc|uk|gb|gbr|london|store|stores|branch)\b\.?/ig, ' ')
+      .replace(/\b\d{2,}\b/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    if (s && s === s.toUpperCase()) s = s.toLowerCase().replace(/(^|[\s&'-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+    // Reuse the spelling of a shop you've used before ("Pizza Express" vs "PIZZAEXPRESS").
+    const squash = t => t.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const known = data.payments.map(x => x.shop).find(n => squash(n) && squash(s).startsWith(squash(n)));
+    return (known || s || 'Apple Pay payment').slice(0, 80);
+  }
+
+  /** Lines from the log → [{ key, date, raw, amount }]. Unreadable lines are counted, not fatal. */
+  function parseApplePayLog(text) {
+    const out = [];
+    let skipped = 0;
+    for (const line of String(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean)) {
+      const parts = line.split('|').map(x => x.trim());
+      if (parts[0].toUpperCase() !== 'VIDA' || parts.length < 4) { skipped++; continue; }
+      const amount = parseAmount(parts[parts.length - 1]);
+      const raw = parts.slice(2, -1).join(' ').trim();
+      let date = new Date(parts[1]);
+      if (Number.isNaN(date.getTime())) date = new Date(parts[1].replace(' at ', ' '));
+      if (!raw || !(amount > 0) || Number.isNaN(date.getTime())) { skipped++; continue; }
+      const minute = date.toISOString().slice(0, 16);
+      out.push({ key: `${minute}|${raw.toLowerCase()}|${amount}`, date, raw, amount });
+    }
+    return { entries: out, skipped };
+  }
+
+  function importApplePay(text) {
+    const { entries, skipped } = parseApplePayLog(text);
+    const ap = data.settings.applePay;
+    const seen = new Set(ap.keys);
+    let added = 0, already = 0;
+    for (const e of entries) {
+      if (seen.has(e.key)) { already++; continue; }
+      seen.add(e.key);
+      ap.keys.push(e.key);
+      const shop = tidyMerchant(e.raw);
+      // Typed in by hand already? Same amount and shop within 30 minutes.
+      const dup = data.payments.find(x => x.amount === e.amount && x.shop.toLowerCase() === shop.toLowerCase()
+        && Math.abs(new Date(x.date) - e.date) < 30 * 60000);
+      if (dup) { already++; continue; }
+      data.payments.push(normalisePayment({
+        id: uid(), createdAt: new Date().toISOString(), via: 'applepay',
+        shop, amount: e.amount, date: e.date.toISOString(), category: null, note: '',
+      }));
+      added++;
+    }
+    ap.keys = ap.keys.slice(-3000);
+    ap.lastImportAt = new Date().toISOString();
+    save();
+    if (added) location.hash = '#inbox';
+    render();
+    const parts = [added ? `Imported ${added} payment${added === 1 ? '' : 's'}` : 'No new payments'];
+    if (already) parts.push(`${already} already in Vida`);
+    if (skipped) parts.push(`${skipped} line${skipped === 1 ? '' : 's'} not understood`);
+    toast(parts.join(' · '));
+    return { added, already, skipped };
+  }
+  window.__vidaImportApplePay = importApplePay;   // used by the test page only
+
+  $('#applepay-file').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try { importApplePay(await file.text()); }
+    catch { toast('Couldn’t read that file. Pick payments.txt from iCloud Drive → Shortcuts → Vida.'); }
+  });
+
   /* ---------- Backup ---------- */
   function markBackedUp() {
     data.settings.lastBackupAt = new Date().toISOString();
@@ -2141,6 +2268,7 @@ Reply with JSON only, in exactly this shape:
           setKey(''); render(); toast('API key removed');
         }
         break;
+      case 'import-applepay': $('#applepay-file').click(); break;
       case 'export': exportData(); break;
       case 'import': $('#import-file').click(); break;
       case 'snooze-backup':

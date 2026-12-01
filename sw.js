@@ -1,6 +1,7 @@
 // Vida service worker: network first, so updates show up straight away;
 // falls back to the saved copy when offline.
-const CACHE = 'vida-v10';
+// One cache per site (the real app and the preview share an origin, so keep them apart).
+const CACHE = `vida-v11:${self.registration.scope}`;
 const ASSETS = ['./', 'index.html', 'styles.css', 'demo.js', 'app.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
@@ -10,7 +11,9 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys
+      .filter(k => k !== CACHE && (k.endsWith(`:${self.registration.scope}`) || !k.includes(':')))
+      .map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
