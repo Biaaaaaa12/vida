@@ -196,6 +196,9 @@
       price: Math.round(Number(it.price) || 0),
       owner,
       n: normaliseNutrition(it.n),
+      // Ingredients the estimate assumed (from AI), or that you corrected (ingEdited).
+      ing: typeof it.ing === 'string' ? it.ing.trim().slice(0, 400) : '',
+      ingEdited: !!it.ingEdited && typeof it.ing === 'string' && !!it.ing.trim(),
     };
   }
 
@@ -281,7 +284,7 @@
   let data = load();
 
   /* ---------- UI state ---------- */
-  const ui = { tab: 'home', period: 'week', offset: 0, foodOffset: 0, search: '', openPerson: null };
+  const ui = { tab: 'home', period: 'week', offset: 0, foodOffset: 0, search: '', openPerson: null, openReceipts: new Set(), editIng: null };
   let editingId = null;
   let categoryTouched = false;
   let draft = null;           // paidBy / split / people / items / settled for the open sheet
@@ -370,7 +373,7 @@
 
   /* ---------- Nutrition estimates ---------- */
   const isFoodPayment = p => !!CAT[p.category]?.food;
-  const nutriSigOf = p => JSON.stringify([p.shop, p.category, p.items.map(it => [it.name, it.qty, it.price])]);
+  const nutriSigOf = p => JSON.stringify([p.shop, p.category, p.items.map(it => [it.name, it.qty, it.price, it.ingEdited ? it.ing : ''])]);
   const zeroTotals = () => Object.fromEntries(NUTRIENTS.map(d => [d.k, 0]));
 
   /** How much of an item counts as yours for nutrition. */
@@ -405,9 +408,11 @@ You get a shop, a type of purchase and numbered lines (name, quantity, price). F
 - Nutrients are totals for the whole line: kcal; protein, carbs, fat, sat_fat, sugar, fibre, salt and omega3 in grams; iron, calcium, vit_c, potassium, magnesium and zinc in milligrams; vit_d, b12 and folate in micrograms.
 - fv: the number of 80 g UK portions of fruit, vegetables and pulses in the line (fruit juice and smoothies count at most 1 per serving).
 - Use 0 for anything absent, and all zeros when is_food is false.
+- ingredients: for prepared dishes and drinks (restaurant, takeaway, delivery, café, ready meals, sandwiches, coffees), list the main ingredients with estimated amounts for the whole line, comma-separated, for example "breaded chicken breast ~150 g, white rice ~200 g, katsu curry sauce ~120 ml, side salad ~30 g". For a single plain food (bananas, milk, bread) or a non-food line, use an empty string.
+- Some lines include "ingredients confirmed by the person". For those lines, base the whole estimate on exactly those ingredients and amounts, and return them unchanged as ingredients.
 
 Reply with JSON only, in exactly this shape, with one entry per line and the same index numbers:
-{"items": [{"index": 0, "is_food": true, "grams": 2270, "kcal": 1050, "protein": 82, "carbs": 107, "fat": 39, "sat_fat": 25, "sugar": 107, "fibre": 0, "salt": 2.3, "omega3": 0.1, "iron": 0.5, "calcium": 2720, "vit_c": 0, "vit_d": 0.7, "b12": 20, "folate": 200, "potassium": 3400, "magnesium": 250, "zinc": 9, "fv": 0}]}`;
+{"items": [{"index": 0, "is_food": true, "ingredients": "", "grams": 2270, "kcal": 1050, "protein": 82, "carbs": 107, "fat": 39, "sat_fat": 25, "sugar": 107, "fibre": 0, "salt": 2.3, "omega3": 0.1, "iron": 0.5, "calcium": 2720, "vit_c": 0, "vit_d": 0.7, "b12": 20, "folate": 200, "potassium": 3400, "magnesium": 250, "zinc": 9, "fv": 0}]}`;
 
   const NUTRITION_SCHEMA = {
     type: 'object',
@@ -419,10 +424,11 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['index', 'is_food', 'grams', ...NUTRIENTS.map(d => d.k)],
+          required: ['index', 'is_food', 'ingredients', 'grams', ...NUTRIENTS.map(d => d.k)],
           properties: {
             index: { type: 'integer' },
             is_food: { type: 'boolean' },
+            ingredients: { type: 'string' },
             grams: { type: 'number' },
             ...Object.fromEntries(NUTRIENTS.map(d => [d.k, { type: 'number' }])),
           },
@@ -432,7 +438,8 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
   };
 
   async function estimateNutrition(p) {
-    const lines = p.items.map((it, i) => `${i}. ${it.name} | quantity ${it.qty} | ${money(it.price)}`).join('\n');
+    const lines = p.items.map((it, i) => `${i}. ${it.name} | quantity ${it.qty} | ${money(it.price)}`
+      + (it.ingEdited ? ` | ingredients confirmed by the person: ${it.ing}` : '')).join('\n');
     return askAI({
       what: 'estimate nutrition',
       schemaName: 'nutrition',
@@ -447,10 +454,15 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
       const out = p.items.map(() => null);
       for (const r of parsed.items) {
         const i = Number(r?.index);
-        if (Number.isInteger(i) && i >= 0 && i < out.length) out[i] = normaliseNutrition({ ...r, food: r.is_food !== false });
+        if (Number.isInteger(i) && i >= 0 && i < out.length) {
+          out[i] = {
+            n: normaliseNutrition({ ...r, food: r.is_food !== false }),
+            ing: r.is_food !== false && typeof r.ingredients === 'string' ? r.ingredients.trim().slice(0, 400) : '',
+          };
+        }
       }
       if (out.filter(x => !x).length > out.length / 2) return null;   // too many lines missing: try another model
-      return out.map(x => x || normaliseNutrition({ food: false }));
+      return out.map(x => x || { n: normaliseNutrition({ food: false }), ing: '' });
     });
   }
 
@@ -482,7 +494,10 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
         const cur = data.payments.find(x => x.id === id);     // data may have been reloaded meanwhile
         if (!cur || nutriSigOf(cur) !== sig || cur.nutri !== 'pending') continue;
         if (result) {
-          cur.items.forEach((it, i) => { it.n = result[i]; });
+          cur.items.forEach((it, i) => {
+            it.n = result[i].n;
+            if (!it.ingEdited) it.ing = result[i].ing;      // keep ingredients you corrected
+          });
           Object.assign(cur, { nutri: 'done', nutriSig: sig, nutriError: null });
         } else {
           Object.assign(cur, {
@@ -551,7 +566,7 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
   const fmtNum = (v, unit) => {
     if (unit === 'kcal') return `${Math.round(v).toLocaleString('en-GB')} kcal`;
     const n = v >= 100 ? Math.round(v).toLocaleString('en-GB') : v >= 20 ? Math.round(v) : Number(v.toFixed(1)).toString();
-    return unit === 'portions' ? `${n} portions` : `${n} ${unit}`;
+    return unit === 'portions' ? `${n} portion${n === '1' ? '' : 's'}` : `${n} ${unit}`;
   };
 
   /** Status of one nutrient against its daily amount. */
@@ -950,6 +965,74 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
     </li>`;
   }
 
+  /** One receipt in the Food tab: the payment, then its items with your share of the nutrition. */
+  function receiptCard(p) {
+    const c = catOf(p);
+    let mine = 0;
+    for (const it of p.items) if (it.n?.food) mine += it.n.kcal * myItemFraction(p, it);
+    const status = {
+      done: `≈ ${fmtNum(mine, 'kcal')}${p.nutriSig !== nutriSigOf(p) ? ' ✏️' : ''}`,
+      pending: 'Estimating…',
+      error: 'Not estimated',
+      'needs-key': 'Needs key',
+      'needs-dish': 'Add what you had',
+      skipped: 'Skipped',
+    }[p.nutri] || 'Not estimated';
+    const owners = new Map([[ME, 'you'], [SHARED, 'shared']]);
+    const canAI = !!getKey() && p.nutri !== 'pending';
+    const stale = p.nutri === 'done' && p.nutriSig !== nutriSigOf(p);   // ingredients changed since the estimate
+    const items = p.items.map((it, i) => {
+      const f = myItemFraction(p, it);
+      const n = it.n;
+      const whose = f === 0 ? `${owners.get(it.owner) || it.owner}’s` : f < 1 ? `your share ${Math.round(f * 100)}%` : '';
+      const detail = !n ? 'not estimated yet'
+        : !n.food ? 'not food'
+        : f === 0 ? 'not counted for you'
+        : [fmtNum(n.kcal * f, 'kcal'), `${fmtNum(n.protein * f, 'g')} protein`, `${fmtNum(n.fibre * f, 'g')} fibre`,
+           n.fv * f >= 0.1 ? `${fmtNum(n.fv * f, 'portions')} fruit & veg` : ''].filter(Boolean).join(' · ');
+      const editing = ui.editIng === `${p.id}:${i}`;
+      const showIng = n?.food || it.ingEdited;
+      const ingLine = editing ? `
+          <form class="ing-form" data-id="${esc(p.id)}" data-i="${i}">
+            <label class="small muted" for="ing-${esc(p.id)}-${i}">Ingredients and amounts</label>
+            <textarea id="ing-${esc(p.id)}-${i}" name="ing" rows="3" maxlength="400" placeholder="e.g. grilled chicken ~150 g, brown rice ~180 g, broccoli ~80 g">${esc(it.ing)}</textarea>
+            <div class="btn-row">
+              <button type="button" class="btn secondary small-btn" data-action="cancel-ing">Cancel</button>
+              <button type="submit" class="btn primary small-btn">Save</button>
+            </div>
+          </form>`
+        : showIng ? `
+          <span class="ing small">${it.ing ? `${it.ingEdited ? 'Your ingredients' : 'Assumed'}: ${esc(it.ing)}` : '<span class="muted">No ingredients listed</span>'}
+            ${canAI ? `<button type="button" class="linkish" data-action="edit-ing" data-id="${esc(p.id)}" data-i="${i}">Edit ingredients</button>` : ''}
+          </span>` : '';
+      return `<li class="ritem${!n?.food || !f ? ' dim' : ''}">
+        <span class="ritem-main">
+          <span>${it.qty > 1 ? `${esc(it.qty)} × ` : ''}${esc(it.name)}</span>
+          <span class="muted small">${whose ? `${esc(whose)} · ` : ''}${esc(detail)}</span>
+          ${ingLine}
+        </span>
+        <span class="ritem-price">${money(it.price)}</span>
+      </li>`;
+    }).join('');
+    const open = ui.openReceipts.has(p.id) ? ' open' : '';
+    return `<details class="card receipt" data-id="${esc(p.id)}"${open}>
+      <summary>
+        <span class="row-icon" style="--c:${c.color}" aria-hidden="true">${c.emoji}</span>
+        <span class="row-main">
+          <span class="row-title">${esc(p.shop)}</span>
+          <span class="row-sub">${esc(dayLabel(new Date(p.date)))} · ${money(myShare(p))}${p.category === 'groceries' ? ' · spread over 7 days' : ''}</span>
+        </span>
+        <span class="rstatus ${p.nutri === 'done' ? '' : 'muted'}">${status}</span>
+      </summary>
+      ${items ? `<ul class="ritems">${items}</ul>` : '<p class="muted small" style="margin:8px 0">No items yet.</p>'}
+      ${stale ? '<p class="stale-note small">✏️ Ingredients changed. Tap <strong>Re-estimate</strong> to update the numbers.</p>' : ''}
+      <div class="receipt-actions">
+        <button class="btn secondary small-btn" type="button" data-action="edit" data-id="${esc(p.id)}">Edit receipt</button>
+        ${canAI && p.items.length ? `<button class="btn ${stale ? 'primary' : 'secondary'} small-btn" type="button" data-action="reestimate" data-id="${esc(p.id)}">↻ Re-estimate</button>` : ''}
+      </div>
+    </details>`;
+  }
+
   function foodView() {
     const targets = dailyTargets();
     const foodPays = data.payments.filter(isFoodPayment);
@@ -1055,7 +1138,12 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
       ? '<p class="small">🌱 On a vegan diet, vitamin B12, vitamin D, iodine, omega-3, iron and calcium are worth keeping an eye on.</p>'
       : pr?.diet === 'vegetarian' ? '<p class="small">🌱 On a vegetarian diet, vitamin B12, iron and omega-3 are worth keeping an eye on.</p>' : '';
 
-    return `${banners}${dishHTML}${recap}${nav}${body}
+    const receipts = w.pays.filter(p => p.items.length).sort(byDateDesc);
+    const receiptsHTML = receipts.length ? `
+      <h3 class="section-title">Receipts ${ui.foodOffset === 0 ? 'this week' : 'in this week'} (${receipts.length})</h3>
+      ${receipts.map(receiptCard).join('')}` : '';
+
+    return `${banners}${dishHTML}${recap}${nav}${body}${receiptsHTML}
       ${pr ? '' : `<div class="banner info" style="margin-top:14px"><p>Using general UK adult amounts. Add your details for personalised ones.</p><a class="btn secondary" href="#settings">About you</a></div>`}
       ${dietNote}
       <p class="muted small disclaimer">Estimates from what you buy, not exact measurements, and not medical advice. Food you don’t log here (meals at home from untracked shopping, food others buy) isn’t counted.</p>`;
@@ -1960,6 +2048,24 @@ Reply with JSON only, in exactly this shape:
         list.forEach(p => queueNutrition(p.id));
         break;
       }
+      case 'edit-ing':
+        ui.editIng = `${id}:${el.dataset.i}`;
+        ui.openReceipts.add(id);
+        render();
+        $(`#ing-${CSS.escape(id)}-${el.dataset.i}`)?.focus();
+        break;
+      case 'cancel-ing': ui.editIng = null; render(); break;
+      case 'reestimate': {
+        const p = data.payments.find(x => x.id === id);
+        if (!p || !p.items.length) break;
+        if (!getKey()) { location.hash = '#settings'; toast('Add your OpenRouter key first.'); break; }
+        Object.assign(p, { nutri: 'pending', nutriError: null });
+        ui.openReceipts.add(p.id);
+        save(); render();
+        queueNutrition(p.id);
+        toast('Re-estimating… uses 1 free AI request');
+        break;
+      }
       case 'skip-dish': {
         const p = data.payments.find(x => x.id === id);
         if (p) { p.nutri = 'skipped'; save(); render(); }
@@ -1999,6 +2105,19 @@ Reply with JSON only, in exactly this shape:
       toast(missing.length ? `Saved. Add ${missing.join(', ')} for better amounts.` : 'Saved your details');
       return;
     }
+    if (e.target.classList.contains('ing-form')) {
+      e.preventDefault();
+      const p = data.payments.find(x => x.id === e.target.dataset.id);
+      const it = p?.items[Number(e.target.dataset.i)];
+      if (!it) return;
+      const text = String(new FormData(e.target).get('ing') || '').trim().replace(/\s+/g, ' ').slice(0, 400);
+      it.ing = text;
+      it.ingEdited = !!text;           // empty = let the AI choose ingredients again
+      ui.editIng = null;
+      save(); render();                // no AI call until you tap Re-estimate
+      toast('Saved. Tap Re-estimate to update the numbers.');
+      return;
+    }
     if (e.target.classList.contains('dish-form')) {
       e.preventDefault();
       const p = data.payments.find(x => x.id === e.target.dataset.id);
@@ -2028,6 +2147,13 @@ Reply with JSON only, in exactly this shape:
   });
 
   $('#fab').addEventListener('click', () => openSheet(null));
+
+  // Remember which receipts are open, so background updates don't close them.
+  document.addEventListener('toggle', e => {
+    const d = e.target;
+    if (!d.classList?.contains('receipt')) return;
+    if (d.open) ui.openReceipts.add(d.dataset.id); else ui.openReceipts.delete(d.dataset.id);
+  }, true);
 
   /* ---------- Routing ---------- */
   function route() {
@@ -2089,6 +2215,16 @@ Reply with JSON only, in exactly this shape:
     if (changed) save();
   }
   askAboutRecentDishes();
+
+  // Estimates made before ingredients existed used a shorter signature: upgrade them so they don't look changed.
+  (function upgradeNutriSigs() {
+    const oldSig = p => JSON.stringify([p.shop, p.category, p.items.map(it => [it.name, it.qty, it.price])]);
+    let changed = false;
+    for (const p of data.payments) {
+      if (p.nutri === 'done' && p.nutriSig === oldSig(p)) { p.nutriSig = nutriSigOf(p); changed = true; }
+    }
+    if (changed) save();
+  })();
   requeueNutrition(true);
 
   route();

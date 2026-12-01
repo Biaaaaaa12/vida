@@ -419,3 +419,32 @@ details.note p { margin: 6px 0 0; }
   width: 100%; min-height: 44px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line);
   background: var(--bg); font-size: 16px; color: var(--text); font-weight: 400; -webkit-appearance: none; appearance: none;
 }
+
+/* Receipts in the Food tab */
+.card.receipt { padding: 0; margin-bottom: 10px; overflow: hidden; }
+.receipt > summary {
+  list-style: none; cursor: pointer;
+  display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 12px; padding: 12px 14px;
+}
+.receipt > summary::-webkit-details-marker { display: none; }
+.receipt[open] > summary { border-bottom: 1px solid var(--line); }
+.rstatus { font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
+.ritems { list-style: none; margin: 0; padding: 0 14px; }
+.ritem { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.ritem:last-child { border-bottom: 0; }
+.ritem-main { display: flex; flex-direction: column; min-width: 0; }
+.ritem-price { font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
+.ritem.dim { opacity: .55; }
+.receipt > .small-btn { margin: 4px 14px 12px; }
+.ing { display: block; margin-top: 4px; font-style: italic; color: var(--muted); }
+.ing .linkish { display: inline; padding: 0 0 0 6px; font-style: normal; color: var(--accent); font-size: 13px; }
+.ing-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.ing-form textarea {
+  width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--bg); font: 15px/1.4 -apple-system, system-ui, sans-serif; color: var(--text); resize: vertical;
+}
+.ing-form .btn-row { justify-content: flex-end; }
+.ing-form .btn-row .btn { flex: 0 0 auto; }
+.receipt-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 14px 12px; }
+.receipt-actions .small-btn { margin: 0; }
+.stale-note { margin: 8px 14px 0; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); color: var(--warn-ink); }
