@@ -38,6 +38,10 @@
         <span>Inbox</span>
         <b class="badge" id="inbox-badge" hidden></b>
       </a>
+      <a class="tab" href="#people" data-tab="people">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.6c2.4.2 4 1.7 4.5 4.4"/></svg>
+        <span>People</span>
+      </a>
       <a class="tab" href="#history" data-tab="history">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
         <span>History</span>
@@ -87,6 +91,15 @@
         <input id="f-note" name="note" maxlength="140" autocomplete="off">
       </label>
 
+      <details class="more" id="f-more">
+        <summary>
+          <span>Receipt, items &amp; split</span>
+          <span class="more-hint" id="f-more-hint"></span>
+        </summary>
+        <div class="more-body" id="f-more-body"></div>
+      </details>
+      <input type="file" id="f-receipt" accept="image/*" hidden>
+
       <p class="form-error" id="f-error" role="alert" hidden></p>
 
       <div class="sheet-actions">
@@ -94,6 +107,30 @@
         <button type="submit" class="btn primary" id="f-save">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="crop" aria-labelledby="crop-title">
+    <div class="crop-inner">
+      <div class="sheet-head">
+        <h2 id="crop-title">Crop receipt</h2>
+        <button type="button" class="icon-btn" data-crop-cancel aria-label="Cancel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <p class="muted small crop-help">Drag the corners to cut out card numbers or addresses. Only the part inside the box is sent to be read.</p>
+      <div class="crop-wrap">
+        <div class="crop-stage" id="crop-stage">
+          <img id="crop-img" alt="Receipt to crop" draggable="false">
+          <div class="crop-box" id="crop-box">
+            <i data-h="tl"></i><i data-h="tr"></i><i data-h="bl"></i><i data-h="br"></i>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn secondary" data-crop-cancel>Cancel</button>
+        <button type="button" class="btn primary" id="crop-go">Read receipt</button>
+      </div>
+    </div>
   </dialog>
 
   <input type="file" id="import-file" accept="application/json,.json" hidden>
