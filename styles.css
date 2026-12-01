@@ -78,7 +78,7 @@ main {
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--line);
 }
-.tabbar-inner { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); height: var(--tabbar-h); }
+.tabbar-inner { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: repeat(6, 1fr); height: var(--tabbar-h); }
 .tab {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 500;
@@ -369,3 +369,53 @@ dialog#crop {
 details.note { margin: 4px 0 10px; font-size: 14px; }
 details.note summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 details.note p { margin: 6px 0 0; }
+
+/* ---------- Phase 3: Food tab ---------- */
+:root { --n-ok: var(--accent); --n-low: #d08a1e; --n-high: var(--danger); --n-ref: #7d8794; }
+@media (prefers-color-scheme: dark) { :root { --n-low: #f0b24e; } }
+.tab span { font-size: 10.5px; }
+
+.recap { background: var(--accent-soft); box-shadow: none; }
+.recap-head { display: flex; align-items: center; justify-content: space-between; }
+.recap h2 { margin: 0; font-size: 17px; }
+.recap ul { margin: 6px 0 0; padding-left: 18px; }
+.recap li { margin: 6px 0; font-size: 15px; }
+
+.card-ish { margin: 18px 4px 10px; }
+.flag-title { margin: 6px 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.chip.flag { font-weight: 600; }
+.chip.flag.low { border-color: var(--n-low); color: var(--n-low); }
+.chip.flag.high { border-color: var(--n-high); color: var(--n-high); }
+
+.nlist { list-style: none; margin: 0; padding: 0; }
+.nrow { padding: 9px 0; border-top: 1px solid var(--line); }
+.nrow:first-child { border-top: 0; padding-top: 0; }
+.nrow-top { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; margin-bottom: 6px; }
+.nrow-top strong { font-variant-numeric: tabular-nums; }
+.nrow-top .muted { font-size: 13px; }
+.nrow-note { font-size: 12px; font-weight: 600; margin-left: 4px; }
+.nrow .bar > i { background: var(--n-ok); }
+.nrow.low .bar > i { background: var(--n-low); }
+.nrow.low .nrow-note { color: var(--n-low); }
+.nrow.high .bar > i { background: var(--n-high); }
+.nrow.high .nrow-note { color: var(--n-high); }
+
+.balance-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.balance-grid > div { background: var(--bg); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; }
+.big-num { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.dish-form { margin-bottom: 10px; }
+.dish-head { margin: 0; }
+.dish-form .add-person { margin-top: 8px; }
+.linkish { border: 0; background: none; color: var(--muted); padding: 8px 0 0; text-decoration: underline; }
+.nutri-status { margin: 0 0 10px; padding: 9px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.disclaimer { margin-top: 18px; }
+
+/* About you */
+.profile-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+.pf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.profile-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.profile-form input, .profile-form select {
+  width: 100%; min-height: 44px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--bg); font-size: 16px; color: var(--text); font-weight: 400; -webkit-appearance: none; appearance: none;
+}

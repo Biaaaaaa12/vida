@@ -18,17 +18,43 @@
   const SHARED = 'shared';                     // item owner: split evenly across everyone
 
   const CATEGORIES = [
-    { id: 'groceries', name: 'Groceries',     emoji: '🛒', color: '#3f9a63' },
-    { id: 'meal-out',  name: 'Meal out',      emoji: '🍽️', color: '#d4862f' },
-    { id: 'delivery',  name: 'Delivery meal', emoji: '🛵', color: '#cf5a43' },
-    { id: 'drinks',    name: 'Drinks',        emoji: '🥤', color: '#8a63d2' },
+    { id: 'groceries', name: 'Groceries',     emoji: '🛒', color: '#3f9a63', food: true },
+    { id: 'meal-out',  name: 'Meal out',      emoji: '🍽️', color: '#d4862f', food: true },
+    { id: 'delivery',  name: 'Delivery meal', emoji: '🛵', color: '#cf5a43', food: true },
+    { id: 'drinks',    name: 'Drinks',        emoji: '🥤', color: '#8a63d2', food: true },
     { id: 'clothes',   name: 'Clothes',       emoji: '👕', color: '#3b82c4' },
     { id: 'transport', name: 'Transport',     emoji: '🚆', color: '#6b7685' },
   ];
   const CAT = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
   const UNCAT = { id: null, name: 'Uncategorised', emoji: '❔', color: 'var(--muted-bar)' };
 
-  const TITLES = { home: 'Vida', inbox: 'Inbox', people: 'People', history: 'History', settings: 'Settings' };
+  const TITLES = { home: 'Vida', inbox: 'Inbox', food: 'Food', people: 'People', history: 'History', settings: 'Settings' };
+
+  /* Nutrients Vida tracks. Amounts are per whole item line as bought.
+     kind: min = aim to reach, max = keep under, energy = around the target. */
+  const NUTRIENTS = [
+    { k: 'kcal',      label: 'Calories',        unit: 'kcal', kind: 'energy', group: 'macro', cap: 50000 },
+    { k: 'protein',   label: 'Protein',         unit: 'g',    kind: 'min',    group: 'macro', cap: 3000 },
+    { k: 'carbs',     label: 'Carbohydrate',    unit: 'g',    kind: 'ref',    group: 'macro', cap: 8000 },
+    { k: 'fat',       label: 'Fat',             unit: 'g',    kind: 'max',    group: 'macro', cap: 4000 },
+    { k: 'sat_fat',   label: 'Saturated fat',   unit: 'g',    kind: 'max',    group: 'macro', cap: 2000 },
+    { k: 'sugar',     label: 'Sugars',          unit: 'g',    kind: 'max',    group: 'macro', cap: 4000 },
+    { k: 'fibre',     label: 'Fibre',           unit: 'g',    kind: 'min',    group: 'macro', cap: 1000 },
+    { k: 'salt',      label: 'Salt',            unit: 'g',    kind: 'max',    group: 'macro', cap: 500 },
+    { k: 'omega3',    label: 'Omega-3',         unit: 'g',    kind: 'min',    group: 'micro', cap: 200 },
+    { k: 'iron',      label: 'Iron',            unit: 'mg',   kind: 'min',    group: 'micro', cap: 1000 },
+    { k: 'calcium',   label: 'Calcium',         unit: 'mg',   kind: 'min',    group: 'micro', cap: 50000 },
+    { k: 'vit_c',     label: 'Vitamin C',       unit: 'mg',   kind: 'min',    group: 'micro', cap: 20000 },
+    { k: 'vit_d',     label: 'Vitamin D',       unit: 'µg',   kind: 'min',    group: 'micro', cap: 2000 },
+    { k: 'b12',       label: 'Vitamin B12',     unit: 'µg',   kind: 'min',    group: 'micro', cap: 2000 },
+    { k: 'folate',    label: 'Folate',          unit: 'µg',   kind: 'min',    group: 'micro', cap: 50000 },
+    { k: 'potassium', label: 'Potassium',       unit: 'mg',   kind: 'min',    group: 'micro', cap: 100000 },
+    { k: 'magnesium', label: 'Magnesium',       unit: 'mg',   kind: 'min',    group: 'micro', cap: 20000 },
+    { k: 'zinc',      label: 'Zinc',            unit: 'mg',   kind: 'min',    group: 'micro', cap: 2000 },
+    { k: 'fv',        label: 'Fruit & veg',     unit: 'portions', kind: 'min', group: 'balance', cap: 200 },
+  ];
+  const NUT = Object.fromEntries(NUTRIENTS.map(d => [d.k, d]));
+  const clampNum = (v, cap) => { const n = Number(v); return Number.isFinite(n) ? Math.min(cap, Math.max(0, n)) : 0; };
 
   /* ---------- Helpers ---------- */
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -44,6 +70,7 @@
   const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const cleanName = n => String(n ?? '').trim().replace(/\s+/g, ' ').replace(/^@+/, '').slice(0, 30);
   const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const cleanDish = d => String(d ?? '').trim().replace(/\s+/g, ' ').slice(0, 120);
 
   /** "£12.50", "12,50", "1,234.50", "-2.00" → pence (integer) or NaN */
   function parseAmount(raw) {
@@ -147,7 +174,16 @@
   /* ---------- Storage ---------- */
   let storageOk = true;
 
-  const fresh = () => ({ version: 2, payments: [], settings: { lastBackupAt: null, backupSnoozeUntil: null, scans: 0, aiModel: 'free' } });
+  const fresh = () => ({ version: 3, payments: [], profile: null, settings: { lastBackupAt: null, backupSnoozeUntil: null, scans: 0, aiModel: 'free', recapDismissed: null } });
+
+  /** Item nutrition: { food, grams, kcal, protein, … } for the whole line as bought. */
+  function normaliseNutrition(n) {
+    if (!n || typeof n !== 'object') return null;
+    const food = n.food !== false;
+    const out = { food, grams: food ? clampNum(n.grams, 20000) : 0 };
+    for (const d of NUTRIENTS) out[d.k] = food ? clampNum(n[d.k], d.cap) : 0;
+    return out;
+  }
 
   function normaliseItem(it, people) {
     const owner = it.owner === SHARED ? SHARED
@@ -159,6 +195,7 @@
       qty: Number.isFinite(qty) && qty > 0 ? qty : 1,
       price: Math.round(Number(it.price) || 0),
       owner,
+      n: normaliseNutrition(it.n),
     };
   }
 
@@ -183,6 +220,10 @@
       people,
       items: Array.isArray(p.items) ? p.items.filter(it => it && it.name).slice(0, 200).map(it => normaliseItem(it, people)) : [],
       settled,
+      // Nutrition: null (nothing to do) | pending | done | error | needs-dish | needs-key
+      nutri: ['pending', 'done', 'error', 'needs-dish', 'needs-key', 'skipped'].includes(p.nutri) ? p.nutri : null,
+      nutriSig: typeof p.nutriSig === 'string' ? p.nutriSig : null,
+      nutriError: typeof p.nutriError === 'string' ? p.nutriError.slice(0, 200) : null,
     };
   }
 
@@ -193,13 +234,15 @@
       .map(normalisePayment);
     const s = d.settings || {};
     return {
-      version: 2,
+      version: 3,
       payments,
+      profile: normaliseProfile(d.profile),
       settings: {
         lastBackupAt: s.lastBackupAt || null,
         backupSnoozeUntil: s.backupSnoozeUntil || null,
         scans: Number.isFinite(s.scans) ? s.scans : 0,
         aiModel: s.aiModel === 'cheap' ? 'cheap' : 'free',
+        recapDismissed: typeof s.recapDismissed === 'string' ? s.recapDismissed : null,
       },
     };
   }
@@ -238,7 +281,7 @@
   let data = load();
 
   /* ---------- UI state ---------- */
-  const ui = { tab: 'home', period: 'week', offset: 0, search: '', openPerson: null };
+  const ui = { tab: 'home', period: 'week', offset: 0, foodOffset: 0, search: '', openPerson: null };
   let editingId = null;
   let categoryTouched = false;
   let draft = null;           // paidBy / split / people / items / settled for the open sheet
@@ -264,6 +307,279 @@
   const inRange = r => data.payments.filter(p => { const t = new Date(p.date); return t >= r.start && t < r.end; });
   const byDateDesc = (a, b) => new Date(b.date) - new Date(a.date);
   const uncategorised = () => data.payments.filter(p => !p.category).sort(byDateDesc);
+
+  /* ---------- Profile and personal daily amounts ---------- */
+  const ACTIVITY = {
+    low:      { label: 'Mostly sitting', hint: 'desk job, little exercise', pal: 1.4 },
+    moderate: { label: 'Some activity',  hint: 'on your feet a lot, or exercise a few times a week', pal: 1.6 },
+    high:     { label: 'Very active',    hint: 'physical job or hard exercise most days', pal: 1.8 },
+  };
+  const DIETS = { all: 'I eat everything', vegetarian: 'Vegetarian', vegan: 'Vegan' };
+
+  function normaliseProfile(pr) {
+    if (!pr || typeof pr !== 'object') return null;
+    const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n * 10) / 10 : null; };
+    return {
+      age: num(pr.age, 13, 110),
+      sex: ['female', 'male', 'other'].includes(pr.sex) ? pr.sex : null,
+      height: num(pr.height, 100, 250),
+      weight: num(pr.weight, 30, 300),
+      activity: ['low', 'moderate', 'high'].includes(pr.activity) ? pr.activity : 'moderate',
+      diet: ['all', 'vegetarian', 'vegan'].includes(pr.diet) ? pr.diet : 'all',
+    };
+  }
+
+  /** Daily amounts based on UK reference intakes, adjusted for the profile. Estimates for guidance only. */
+  function dailyTargets(pr = data.profile) {
+    const sex = pr?.sex || 'other';
+    const age = pr?.age || 30;
+    const pal = ACTIVITY[pr?.activity || 'moderate'].pal;
+    const pick = (male, female) => (sex === 'male' ? male : sex === 'female' ? female : (male + female) / 2);
+    let kcal;
+    if (pr?.height && pr?.weight) {
+      // Mifflin-St Jeor resting energy × activity level
+      const base = 10 * pr.weight + 6.25 * pr.height - 5 * age;
+      kcal = (base + pick(5, -161)) * pal;
+    } else {
+      kcal = pick(2500, 2000) * (pal / 1.6);
+    }
+    kcal = Math.round(kcal / 10) * 10;
+    const teen = age < 19;
+    return {
+      kcal,
+      protein: pr?.weight ? 0.75 * pr.weight : pick(55.5, 45),
+      carbs: (kcal * 0.52) / 4,
+      fat: (kcal * 0.315) / 9,
+      sat_fat: (kcal * 0.09) / 9,
+      sugar: (90 * kcal) / 2000,
+      fibre: age < 17 ? 25 : 30,
+      salt: 6,
+      omega3: 0.45,
+      iron: teen ? pick(11.3, 14.8) : age <= 50 ? pick(8.7, 14.8) : 8.7,
+      calcium: teen ? pick(1000, 800) : 700,
+      vit_c: 40,
+      vit_d: 10,
+      b12: 1.5,
+      folate: 200,
+      potassium: 3500,
+      magnesium: pick(300, teen ? 300 : 270),
+      zinc: pick(9.5, teen ? 9 : 7),
+      fv: 5,
+    };
+  }
+
+  /* ---------- Nutrition estimates ---------- */
+  const isFoodPayment = p => !!CAT[p.category]?.food;
+  const nutriSigOf = p => JSON.stringify([p.shop, p.category, p.items.map(it => [it.name, it.qty, it.price])]);
+  const zeroTotals = () => Object.fromEntries(NUTRIENTS.map(d => [d.k, 0]));
+
+  /** How much of an item counts as yours for nutrition. */
+  function myItemFraction(p, it) {
+    if (p.split === 'items' && p.people.length) {
+      if (it.owner === SHARED) return 1 / (p.people.length + 1);
+      return it.owner === ME ? 1 : 0;
+    }
+    if (p.split === 'equal' && p.people.length) return p.amount > 0 ? myShare(p) / p.amount : 1 / (p.people.length + 1);
+    return 1;
+  }
+
+  /** Decide what nutrition needs doing for a payment after it changes. Returns true if it should be estimated now. */
+  function refreshNutriState(p) {
+    if (!isFoodPayment(p)) { p.nutri = null; return false; }
+    if (!p.items.length) {
+      if (p.nutri !== 'skipped') p.nutri = p.category === 'groceries' ? null : 'needs-dish';
+      return false;
+    }
+    if (p.nutri === 'done' && p.nutriSig === nutriSigOf(p) && p.items.every(it => it.n)) return false;
+    p.nutri = getKey() ? 'pending' : 'needs-key';
+    p.nutriError = null;
+    return p.nutri === 'pending';
+  }
+
+  const NUTRITION_PROMPT = `You estimate the nutrition of food and drink bought in the UK, using typical UK values (as in UK food composition tables and supermarket labels).
+
+You get a shop, a type of purchase and numbered lines (name, quantity, price). For each line:
+- is_food: true only for food or drink meant to be eaten or drunk. false for bags, fees, tips, service charges, discounts, deposits, household, toiletry and other non-food lines.
+- grams: the total edible amount on that line, for the whole quantity. Use the price and shop to judge pack and portion sizes (for example a £1.65 four-pint milk is about 2270 g; a £11.95 restaurant curry is one plate).
+- For groceries, give the nutrition of the whole pack(s) bought. For restaurant, takeaway or delivery dishes, give one serving per quantity.
+- Nutrients are totals for the whole line: kcal; protein, carbs, fat, sat_fat, sugar, fibre, salt and omega3 in grams; iron, calcium, vit_c, potassium, magnesium and zinc in milligrams; vit_d, b12 and folate in micrograms.
+- fv: the number of 80 g UK portions of fruit, vegetables and pulses in the line (fruit juice and smoothies count at most 1 per serving).
+- Use 0 for anything absent, and all zeros when is_food is false.
+
+Reply with JSON only, in exactly this shape, with one entry per line and the same index numbers:
+{"items": [{"index": 0, "is_food": true, "grams": 2270, "kcal": 1050, "protein": 82, "carbs": 107, "fat": 39, "sat_fat": 25, "sugar": 107, "fibre": 0, "salt": 2.3, "omega3": 0.1, "iron": 0.5, "calcium": 2720, "vit_c": 0, "vit_d": 0.7, "b12": 20, "folate": 200, "potassium": 3400, "magnesium": 250, "zinc": 9, "fv": 0}]}`;
+
+  const NUTRITION_SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['items'],
+    properties: {
+      items: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['index', 'is_food', 'grams', ...NUTRIENTS.map(d => d.k)],
+          properties: {
+            index: { type: 'integer' },
+            is_food: { type: 'boolean' },
+            grams: { type: 'number' },
+            ...Object.fromEntries(NUTRIENTS.map(d => [d.k, { type: 'number' }])),
+          },
+        },
+      },
+    },
+  };
+
+  async function estimateNutrition(p) {
+    const lines = p.items.map((it, i) => `${i}. ${it.name} | quantity ${it.qty} | ${money(it.price)}`).join('\n');
+    return askAI({
+      what: 'estimate nutrition',
+      schemaName: 'nutrition',
+      schema: NUTRITION_SCHEMA,
+      maxTokens: 8000,
+      messages: [
+        { role: 'system', content: NUTRITION_PROMPT },
+        { role: 'user', content: `Shop: ${p.shop}\nType: ${CAT[p.category].name}\n\n${lines}` },
+      ],
+    }, parsed => {
+      if (!parsed || !Array.isArray(parsed.items)) return null;
+      const out = p.items.map(() => null);
+      for (const r of parsed.items) {
+        const i = Number(r?.index);
+        if (Number.isInteger(i) && i >= 0 && i < out.length) out[i] = normaliseNutrition({ ...r, food: r.is_food !== false });
+      }
+      if (out.filter(x => !x).length > out.length / 2) return null;   // too many lines missing: try another model
+      return out.map(x => x || normaliseNutrition({ food: false }));
+    });
+  }
+
+  const nutriQueue = [];
+  let nutriRunning = false;
+
+  function queueNutrition(id) {
+    if (!nutriQueue.includes(id)) nutriQueue.push(id);
+    runNutriQueue();
+  }
+
+  function refreshAfterBackgroundChange() {
+    // Don't re-render screens where you might be typing.
+    if (ui.tab !== 'history' && ui.tab !== 'settings') render();
+    if (sheet.open && editingId) renderNutriStatus();
+  }
+
+  async function runNutriQueue() {
+    if (nutriRunning) return;
+    nutriRunning = true;
+    try {
+      while (nutriQueue.length) {
+        const id = nutriQueue.shift();
+        const p = data.payments.find(x => x.id === id);
+        if (!p || p.nutri !== 'pending') continue;
+        const sig = nutriSigOf(p);
+        let result = null, error = null;
+        try { result = await estimateNutrition(p); } catch (e) { error = e; }
+        const cur = data.payments.find(x => x.id === id);     // data may have been reloaded meanwhile
+        if (!cur || nutriSigOf(cur) !== sig || cur.nutri !== 'pending') continue;
+        if (result) {
+          cur.items.forEach((it, i) => { it.n = result[i]; });
+          Object.assign(cur, { nutri: 'done', nutriSig: sig, nutriError: null });
+        } else {
+          Object.assign(cur, {
+            nutri: error?.noKey ? 'needs-key' : 'error',
+            nutriError: error?.userMessage || 'Couldn’t estimate nutrition. Please try again.',
+          });
+        }
+        save();
+        // Busy or out of free requests: stop here rather than fail every payment in the queue.
+        if (error?.tryNext) {
+          for (const qid of nutriQueue.splice(0)) {
+            const q = data.payments.find(x => x.id === qid);
+            if (q && q.nutri === 'pending') Object.assign(q, { nutri: 'error', nutriError: cur.nutriError });
+          }
+          save();
+        }
+        refreshAfterBackgroundChange();
+      }
+    } finally {
+      nutriRunning = false;
+    }
+  }
+
+  /** Your estimated intake per day: Map 'yyyy-mm-dd' → totals. Groceries are spread over 7 days. */
+  function dailyIntake() {
+    const days = new Map();
+    for (const p of data.payments) {
+      if (p.nutri !== 'done' || !isFoodPayment(p)) continue;
+      const start = startOfDay(new Date(p.date));
+      const spread = p.category === 'groceries' ? 7 : 1;
+      for (const it of p.items) {
+        if (!it.n?.food) continue;
+        const f = myItemFraction(p, it) / spread;
+        if (!f) continue;
+        for (let i = 0; i < spread; i++) {
+          const d = new Date(start); d.setDate(d.getDate() + i);
+          const key = ymd(d);
+          if (!days.has(key)) days.set(key, zeroTotals());
+          const t = days.get(key);
+          for (const n of NUTRIENTS) t[n.k] += it.n[n.k] * f;
+        }
+      }
+    }
+    return days;
+  }
+
+  /** Average daily intake for a week, over the days that have logged food (up to today). */
+  function weekNutrition(offset) {
+    const r = range('week', offset);
+    const tomorrow = startOfDay(new Date()); tomorrow.setDate(tomorrow.getDate() + 1);
+    const end = r.end < tomorrow ? r.end : tomorrow;
+    const intake = dailyIntake();
+    const totals = zeroTotals();
+    let foodDays = 0;
+    for (let d = new Date(r.start); d < end; d.setDate(d.getDate() + 1)) {
+      const t = intake.get(ymd(d));
+      if (!t || !t.kcal) continue;
+      foodDays++;
+      for (const n of NUTRIENTS) totals[n.k] += t[n.k];
+    }
+    const avg = Object.fromEntries(NUTRIENTS.map(n => [n.k, foodDays ? totals[n.k] / foodDays : 0]));
+    const pays = inRange(r).filter(isFoodPayment);
+    return { r, foodDays, avg, pays };
+  }
+
+  const fmtNum = (v, unit) => {
+    if (unit === 'kcal') return `${Math.round(v).toLocaleString('en-GB')} kcal`;
+    const n = v >= 100 ? Math.round(v).toLocaleString('en-GB') : v >= 20 ? Math.round(v) : Number(v.toFixed(1)).toString();
+    return unit === 'portions' ? `${n} portions` : `${n} ${unit}`;
+  };
+
+  /** Status of one nutrient against its daily amount. */
+  function judge(k, avg, targets) {
+    const d = NUT[k];
+    const pct = targets[k] ? (avg / targets[k]) * 100 : 0;
+    let status = 'ok';
+    if (d.kind === 'min' && pct < 70) status = 'low';
+    if (d.kind === 'max' && pct > 105) status = 'high';
+    if (d.kind === 'energy' && (pct < 80 || pct > 115)) status = pct < 80 ? 'low' : 'high';
+    return { d, avg, target: targets[k], pct, status };
+  }
+
+  function recapHighlights(w, targets) {
+    const hs = [];
+    const all = sumMine(w.pays);
+    const out = sumMine(w.pays.filter(p => p.category === 'meal-out' || p.category === 'delivery'));
+    if (all) hs.push(`You spent <strong>${money(all)}</strong> on food and drink${out ? `, ${Math.round((out / all) * 100)}% of it eating out or on delivery` : ''}.`);
+    if (w.foodDays) {
+      const judged = NUTRIENTS.map(d => judge(d.k, w.avg[d.k], targets));
+      const lows = judged.filter(j => j.status === 'low' && j.d.kind === 'min').sort((a, b) => a.pct - b.pct).slice(0, 2);
+      for (const j of lows) hs.push(`<strong>${esc(j.d.label)}</strong> looked low: about ${fmtNum(j.avg, j.d.unit)} a day (aim for ${fmtNum(j.target, j.d.unit)}).`);
+      const high = judged.filter(j => j.status === 'high' && j.d.kind === 'max').sort((a, b) => b.pct - a.pct)[0];
+      if (high && hs.length < 3) hs.push(`<strong>${esc(high.d.label)}</strong> was high: about ${fmtNum(high.avg, high.d.unit)} a day (keep under ${fmtNum(high.target, high.d.unit)}).`);
+      if (hs.length === 1 && !lows.length && !high) hs.push('Nothing stood out as low. Nice week!');
+    }
+    return hs.slice(0, 3);
+  }
 
   /* ---------- Views ---------- */
   function rowHTML(p, timeOnly = false) {
@@ -527,6 +843,8 @@
       : 'Never';
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     const hasKey = !!getKey();
+    const pr = data.profile;
+    const t = dailyTargets();
     return `
       ${storageOk ? '' : `<div class="banner warn"><p><strong>Storage isn’t available.</strong> This browser is blocking saving (for example in a private window), so data will be lost when you close Vida.</p></div>`}
       <h3 class="section-title">Receipt reading</h3>
@@ -560,6 +878,32 @@
         `}
       </section>
 
+      <h3 class="section-title">About you</h3>
+      <section class="card">
+        <p style="margin-top:0" class="small">Used to work out your daily amounts in the Food tab. Stored only on this device.</p>
+        <form class="profile-form" id="profile-form" autocomplete="off">
+          <div class="pf-grid">
+            <label>Age<input name="age" inputmode="numeric" value="${esc(pr?.age ?? '')}" placeholder="e.g. 28"></label>
+            <label>Sex<select name="sex">
+              <option value="" ${!pr?.sex ? 'selected' : ''} disabled>Choose…</option>
+              <option value="female" ${pr?.sex === 'female' ? 'selected' : ''}>Female</option>
+              <option value="male" ${pr?.sex === 'male' ? 'selected' : ''}>Male</option>
+              <option value="other" ${pr?.sex === 'other' ? 'selected' : ''}>Prefer not to say</option>
+            </select></label>
+            <label>Height (cm)<input name="height" inputmode="decimal" value="${esc(pr?.height ?? '')}" placeholder="e.g. 170"></label>
+            <label>Weight (kg)<input name="weight" inputmode="decimal" value="${esc(pr?.weight ?? '')}" placeholder="e.g. 65"></label>
+          </div>
+          <label class="pf-full">Activity<select name="activity">
+            ${Object.entries(ACTIVITY).map(([k, a]) => `<option value="${k}" ${(pr?.activity || 'moderate') === k ? 'selected' : ''}>${esc(a.label)}: ${esc(a.hint)}</option>`).join('')}
+          </select></label>
+          <label class="pf-full">Diet<select name="diet">
+            ${Object.entries(DIETS).map(([k, l]) => `<option value="${k}" ${(pr?.diet || 'all') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+          </select></label>
+          <button class="btn primary block" type="submit">Save</button>
+        </form>
+        <p class="muted small" style="margin-bottom:0">${pr ? 'Your' : 'Default (general UK adult)'} daily amounts: about <strong>${fmtNum(t.kcal, 'kcal')}</strong> · ${fmtNum(t.protein, 'g')} protein · ${fmtNum(t.fibre, 'g')} fibre · ${fmtNum(t.iron, 'mg')} iron. Estimates for guidance, not medical advice.</p>
+      </section>
+
       <h3 class="section-title">Backup</h3>
       <section class="card">
         <p style="margin-top:0">Your data is stored <strong>only on this device</strong>. Save a backup file to iCloud Drive or Files regularly; Vida reminds you weekly.</p>
@@ -591,10 +935,133 @@
       <section class="card">
         <button class="btn ghost danger block" type="button" data-action="wipe">Delete all data on this device</button>
       </section>
-      <p class="muted small" style="text-align:center">Vida · Phase 2 · Amounts in £ GBP</p>`;
+      <p class="muted small" style="text-align:center">Vida · Phase 3 · Amounts in £ GBP</p>`;
   }
 
-  const VIEWS = { home: homeView, inbox: inboxView, people: peopleView, history: historyView, settings: settingsView };
+  function nutriRow(j) {
+    const verb = j.d.kind === 'max' ? 'limit' : j.d.kind === 'ref' ? 'guide' : j.d.kind === 'energy' ? 'target' : 'aim';
+    const note = j.status === 'low' ? ' · low' : j.status === 'high' ? (j.d.kind === 'energy' ? ' · above' : ' · high') : '';
+    return `<li class="nrow ${j.status}">
+      <div class="nrow-top">
+        <span>${esc(j.d.label)}<span class="nrow-note">${note}</span></span>
+        <span><strong>${fmtNum(j.avg, j.d.unit)}</strong> <span class="muted">/ ${fmtNum(j.target, j.d.unit)} ${verb}</span></span>
+      </div>
+      <div class="bar" aria-hidden="true"><i style="width:${Math.min(100, Math.max(0, j.pct))}%"></i></div>
+    </li>`;
+  }
+
+  function foodView() {
+    const targets = dailyTargets();
+    const foodPays = data.payments.filter(isFoodPayment);
+    if (!foodPays.length) {
+      return `<div class="empty"><div class="big">🥗</div><h2>No food yet</h2>
+        <p>Save Groceries, Meal out, Delivery or Drinks payments with items, and Vida estimates the nutrition for you.</p>
+        <button class="btn primary" type="button" data-action="add">Add a payment</button></div>`;
+    }
+
+    let banners = '';
+    const by = st => foodPays.filter(p => p.nutri === st);
+    const needKey = by('needs-key'), pending = by('pending'), errors = by('error');
+    const dishes = by('needs-dish').sort(byDateDesc);
+    const older = foodPays.filter(p => p.nutri === null && p.items.length);
+    const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    if (needKey.length) {
+      banners += `<div class="banner warn"><p>${plural(needKey.length, 'payment')} waiting for your OpenRouter key to estimate nutrition.</p>
+        <a class="btn primary" href="#settings">Settings</a></div>`;
+    }
+    if (pending.length) banners += `<div class="banner info"><p>⏳ Estimating nutrition for ${plural(pending.length, 'payment')}…</p></div>`;
+    if (errors.length) {
+      banners += `<div class="banner warn"><p>Couldn’t estimate ${plural(errors.length, 'payment')}. ${esc(errors[0].nutriError || '')}</p>
+        <button class="btn primary" type="button" data-action="retry-nutri">Retry</button></div>`;
+    }
+    if (older.length && getKey()) {
+      banners += `<div class="banner info"><p>${plural(older.length, 'earlier food payment')} with items ${older.length === 1 ? 'hasn’t' : 'haven’t'} been estimated yet. Uses ${older.length} of your ~50 free AI requests a day.</p>
+        <button class="btn primary" type="button" data-action="estimate-old">Estimate</button></div>`;
+    }
+
+    const dishHTML = dishes.length ? `
+      <h3 class="section-title">What did you have?</h3>
+      ${dishes.slice(0, 5).map(p => `
+        <form class="card dish-form" data-id="${esc(p.id)}" autocomplete="off">
+          <p class="dish-head"><strong>${esc(p.shop)}</strong> <span class="muted small">· ${esc(dayLabel(new Date(p.date)))} · ${money(p.amount)}</span></p>
+          <div class="add-person">
+            <input name="dish" placeholder="e.g. Chicken katsu curry, gyoza" maxlength="120" aria-label="What you had at ${esc(p.shop)}">
+            <button class="btn primary" type="submit">Add</button>
+          </div>
+          <button class="linkish small" type="button" data-action="skip-dish" data-id="${esc(p.id)}">Skip this one</button>
+        </form>`).join('')}` : '';
+
+    // Weekly recap: last week, until dismissed.
+    let recap = '';
+    const last = weekNutrition(-1);
+    const lastKey = ymd(last.r.start);
+    if (last.pays.some(p => p.nutri === 'done') && data.settings.recapDismissed !== lastKey) {
+      const hs = recapHighlights(last, targets);
+      if (hs.length) {
+        recap = `<section class="card recap">
+          <div class="recap-head"><h2>Last week</h2>
+            <button class="icon-btn" type="button" data-action="dismiss-recap" data-week="${lastKey}" aria-label="Hide last week’s recap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+          <ul>${hs.map(h => `<li>${h}</li>`).join('')}</ul>
+        </section>`;
+      }
+    }
+
+    const w = weekNutrition(ui.foodOffset);
+    const nav = `<div class="period-nav card-ish">
+        <button class="icon-btn" type="button" data-action="food-shift" data-dir="-1" aria-label="Previous week">
+          <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <h2>${esc(w.r.label)}</h2>
+        <button class="icon-btn" type="button" data-action="food-shift" data-dir="1" aria-label="Next week" ${ui.foodOffset >= 0 ? 'disabled' : ''}>
+          <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>`;
+
+    let body;
+    if (!w.foodDays) {
+      body = `<section class="card"><p class="muted" style="margin:0">No estimated food for this week yet.</p></section>`;
+    } else {
+      const judged = Object.fromEntries(NUTRIENTS.map(d => [d.k, judge(d.k, w.avg[d.k], targets)]));
+      const lows = NUTRIENTS.filter(d => d.kind === 'min' && judged[d.k].status === 'low');
+      const highs = NUTRIENTS.filter(d => d.kind === 'max' && judged[d.k].status === 'high');
+      const flags = `
+        <section class="card">
+          <p class="muted small" style="margin:0 0 10px">Daily averages over ${plural(w.foodDays, 'day')} with logged food. Groceries are spread over the 7 days after you buy them.</p>
+          ${lows.length ? `<p class="flag-title">Possibly low</p><div class="chips">${lows.map(d => `<span class="chip flag low">${esc(d.label)}</span>`).join('')}</div>` : ''}
+          ${highs.length ? `<p class="flag-title">Above the limit</p><div class="chips">${highs.map(d => `<span class="chip flag high">${esc(d.label)}</span>`).join('')}</div>` : ''}
+          ${!lows.length && !highs.length ? '<p style="margin:0">✅ Nothing looks low or over the limit this week.</p>' : ''}
+        </section>`;
+      const group = g => NUTRIENTS.filter(d => d.group === g).map(d => nutriRow(judged[d.k])).join('');
+      const spend = k => sumMine(w.pays.filter(p => p.category === k));
+      const count = k => w.pays.filter(p => p.category === k).length;
+      body = `${flags}
+        <h3 class="section-title">Energy &amp; macros</h3>
+        <section class="card"><ul class="nlist">${group('macro')}</ul></section>
+        <h3 class="section-title">Vitamins &amp; minerals</h3>
+        <section class="card"><ul class="nlist">${group('micro')}</ul></section>
+        <h3 class="section-title">Food balance</h3>
+        <section class="card">
+          <ul class="nlist">${nutriRow(judged.fv)}</ul>
+          <div class="balance-grid">
+            <div><span class="big-num">${count('meal-out')}</span><span class="muted small">meals out</span></div>
+            <div><span class="big-num">${count('delivery')}</span><span class="muted small">deliveries</span></div>
+            <div><span class="big-num">${money(spend('groceries'))}</span><span class="muted small">groceries</span></div>
+            <div><span class="big-num">${money(spend('meal-out') + spend('delivery'))}</span><span class="muted small">eating out &amp; delivery</span></div>
+          </div>
+        </section>`;
+    }
+
+    const pr = data.profile;
+    const dietNote = pr?.diet === 'vegan'
+      ? '<p class="small">🌱 On a vegan diet, vitamin B12, vitamin D, iodine, omega-3, iron and calcium are worth keeping an eye on.</p>'
+      : pr?.diet === 'vegetarian' ? '<p class="small">🌱 On a vegetarian diet, vitamin B12, iron and omega-3 are worth keeping an eye on.</p>' : '';
+
+    return `${banners}${dishHTML}${recap}${nav}${body}
+      ${pr ? '' : `<div class="banner info" style="margin-top:14px"><p>Using general UK adult amounts. Add your details for personalised ones.</p><a class="btn secondary" href="#settings">About you</a></div>`}
+      ${dietNote}
+      <p class="muted small disclaimer">Estimates from what you buy, not exact measurements, and not medical advice. Food you don’t log here (meals at home from untracked shopping, food others buy) isn’t counted.</p>`;
+  }
+
+  const VIEWS = { home: homeView, inbox: inboxView, food: foodView, people: peopleView, history: historyView, settings: settingsView };
 
   function render() {
     $('#title').textContent = TITLES[ui.tab];
@@ -781,9 +1248,11 @@
         </div>
       </div>` : ''}
 
-      <div class="split-summary" id="f-summary"></div>`;
+      <div class="split-summary" id="f-summary"></div>
+      <p class="nutri-status small" id="f-nutri" hidden></p>`;
     refreshSummary();
     updateMoreHint();
+    renderNutriStatus();
   }
 
   function refreshSummary() {
@@ -903,7 +1372,27 @@
   }
 
   $('#f-shop').addEventListener('input', suggestCategory);
-  $('#f-cats').addEventListener('change', () => { categoryTouched = true; });
+  $('#f-cats').addEventListener('change', () => { categoryTouched = true; renderNutriStatus(); });
+
+  /** One line in the sheet saying where this payment's nutrition estimate stands. */
+  function renderNutriStatus() {
+    const box = $('#f-nutri');
+    if (!box) return;
+    const cat = $('#f-cats input:checked')?.value;
+    if (!CAT[cat]?.food) { box.hidden = true; return; }
+    box.hidden = false;
+    const p = editingId ? data.payments.find(x => x.id === editingId) : null;
+    let html = '🥗 Nutrition is estimated automatically when you save items.';
+    if (p?.nutri === 'done') {
+      const t = zeroTotals();
+      for (const it of p.items) if (it.n?.food) for (const d of NUTRIENTS) t[d.k] += it.n[d.k] * myItemFraction(p, it);
+      html = `🥗 Your share: about <strong>${fmtNum(t.kcal, 'kcal')}</strong> · ${fmtNum(t.protein, 'g')} protein · ${fmtNum(t.fv, 'portions')} of fruit &amp; veg. Changing items re-estimates it.`;
+    } else if (p?.nutri === 'pending') html = '🥗 Estimating nutrition…';
+    else if (p?.nutri === 'error') html = `🥗 Couldn’t estimate nutrition: ${esc(p.nutriError || '')} Saving tries again.`;
+    else if (p?.nutri === 'needs-key') html = '🥗 Add your OpenRouter key in Settings to estimate nutrition.';
+    else if (p?.nutri === 'needs-dish') html = '🥗 Add what you had as an item (e.g. “Chicken katsu curry”) to estimate nutrition.';
+    box.innerHTML = html;
+  }
   sheet.addEventListener('click', e => {
     if (e.target === sheet || e.target.closest('[data-close]')) closeSheet();
   });
@@ -932,9 +1421,11 @@
     const checked = $('#f-cats input:checked');
     const category = checked && checked.value ? checked.value : null;
     const people = draft.people;
+    const existing = editingId ? data.payments.find(x => x.id === editingId) : null;
     const fields = normalisePayment({
       id: editingId || uid(),
-      createdAt: editingId ? data.payments.find(x => x.id === editingId)?.createdAt : new Date().toISOString(),
+      createdAt: existing ? existing.createdAt : new Date().toISOString(),
+      nutri: existing?.nutri, nutriSig: existing?.nutriSig, nutriError: existing?.nutriError,
       amount, shop, date: date.toISOString(), category, note: $('#f-note').value.trim(),
       paidBy: draft.paidBy, split: people.length ? draft.split : 'none', people,
       items: items.map(it => ({ ...it, name: it.name.trim() })),
@@ -950,10 +1441,12 @@
       askPersist();
     }
     const wasEditing = !!editingId;
+    const estimate = refreshNutriState(fields);
     save();
     closeSheet();
     render();
     toast(wasEditing ? 'Payment updated' : category ? `Saved to ${CAT[category].name}` : 'Saved to Inbox');
+    if (estimate) queueNutrition(fields.id);
   });
 
   $('#f-delete').addEventListener('click', () => {
@@ -1246,7 +1739,8 @@ Reply with JSON only, in exactly this shape:
     return free.slice(0, 3);
   }
 
-  async function callOpenRouter(model, apiKey, base64Jpeg) {
+  /** One chat request to OpenRouter that must come back as JSON. `what` names the task in error messages. */
+  async function callOpenRouter(model, apiKey, { messages, schema, schemaName, what, maxTokens = 4000 }) {
     const strict = supports(model, 'structured_outputs');
     let res;
     try {
@@ -1259,16 +1753,10 @@ Reply with JSON only, in exactly this shape:
         },
         body: JSON.stringify({
           model: model.id,
-          max_tokens: 4000,
-          messages: [
-            { role: 'system', content: RECEIPT_PROMPT },
-            { role: 'user', content: [
-              { type: 'text', text: 'Read this receipt.' },
-              { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64Jpeg}` } },
-            ] },
-          ],
+          max_tokens: maxTokens,
+          messages,
           response_format: strict
-            ? { type: 'json_schema', json_schema: { name: 'receipt', strict: true, schema: RECEIPT_SCHEMA } }
+            ? { type: 'json_schema', json_schema: { name: schemaName, strict: true, schema } }
             : { type: 'json_object' },
         }),
       });
@@ -1287,37 +1775,56 @@ Reply with JSON only, in exactly this shape:
       if (/data policy|privacy|training|logging/i.test(msg)) {
         throw tryNext('OpenRouter’s privacy settings block the free models. See the note under Receipt reading in Settings.');
       }
-      if (status === 429) throw tryNext('The free models are busy or you’ve hit today’s free limit. Try again later, or use Paste text.');
-      if ([400, 404, 408, 502, 503].includes(status)) throw tryNext('The AI model couldn’t read this right now. Try again shortly, or use Paste text.');
-      throw userError('Something went wrong reading the receipt. Please try again.');
+      if (status === 429) throw tryNext('The free models are busy or you’ve hit today’s free limit (about 50 a day). Try again later.');
+      if ([400, 404, 408, 502, 503].includes(status)) throw tryNext(`The AI model couldn’t ${what} right now. Try again shortly.`);
+      throw userError(`Something went wrong trying to ${what}. Please try again.`);
     }
 
     const text = String(body?.choices?.[0]?.message?.content ?? '')
       .replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '');
-    let parsed;
-    try { parsed = JSON.parse(text); } catch { throw tryNext('The reply couldn’t be understood. Please try again.'); }
-    if (!parsed || !Array.isArray(parsed.items)) throw tryNext('The reply couldn’t be understood. Please try again.');
-    parsed.items = parsed.items
-      .map(it => ({ name: String(it?.name ?? '').trim(), quantity: Number(it?.quantity) || 1, line_total: Number(it?.line_total) }))
-      .filter(it => it.name && Number.isFinite(it.line_total));
-    parsed.total = Number.isFinite(Number(parsed.total)) && parsed.total !== null ? Number(parsed.total) : null;
-    parsed.shop = typeof parsed.shop === 'string' && parsed.shop.trim() ? parsed.shop.trim() : null;
-    parsed.is_receipt = parsed.is_receipt !== false;
-    return parsed;
+    try { return JSON.parse(text); } catch { throw tryNext('The reply couldn’t be understood. Please try again.'); }
   }
 
-  async function readReceipt(base64Jpeg) {
+  /** Try each candidate model in turn until one answers and `check` accepts the reply. */
+  async function askAI(request, check) {
     const apiKey = getKey();
-    if (!apiKey) throw userError('Add your OpenRouter key in Settings first.');
-    if (!navigator.onLine) throw userError('You’re offline. Connect to the internet to read receipts.');
+    if (!apiKey) throw Object.assign(userError('Add your OpenRouter key in Settings first.'), { noKey: true });
+    if (!navigator.onLine) throw userError('You’re offline. Connect to the internet and try again.');
     // The key belongs to the person using this device and stays on it,
     // so calling OpenRouter straight from the browser is intended here.
     let last;
     for (const model of await candidateModels()) {
-      try { return await callOpenRouter(model, apiKey, base64Jpeg); }
-      catch (e) { last = e; if (!e.tryNext) throw e; }
+      try {
+        const out = check(await callOpenRouter(model, apiKey, request));
+        if (out) return out;
+        last = tryNext('The reply couldn’t be understood. Please try again.');
+      } catch (e) { last = e; if (!e.tryNext) throw e; }
     }
     throw last;
+  }
+
+  async function readReceipt(base64Jpeg) {
+    return askAI({
+      what: 'read this receipt',
+      schemaName: 'receipt',
+      schema: RECEIPT_SCHEMA,
+      messages: [
+        { role: 'system', content: RECEIPT_PROMPT },
+        { role: 'user', content: [
+          { type: 'text', text: 'Read this receipt.' },
+          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64Jpeg}` } },
+        ] },
+      ],
+    }, parsed => {
+      if (!parsed || !Array.isArray(parsed.items)) return null;
+      parsed.items = parsed.items
+        .map(it => ({ name: String(it?.name ?? '').trim(), quantity: Number(it?.quantity) || 1, line_total: Number(it?.line_total) }))
+        .filter(it => it.name && Number.isFinite(it.line_total));
+      parsed.total = parsed.total !== null && Number.isFinite(Number(parsed.total)) ? Number(parsed.total) : null;
+      parsed.shop = typeof parsed.shop === 'string' && parsed.shop.trim() ? parsed.shop.trim() : null;
+      parsed.is_receipt = parsed.is_receipt !== false;
+      return parsed;
+    });
   }
 
   // Link inside the sheet's scan message that jumps to Settings.
@@ -1393,12 +1900,13 @@ Reply with JSON only, in exactly this shape:
         const p = data.payments.find(x => x.id === id);
         if (!p) break;
         p.category = el.dataset.cat;
+        if (refreshNutriState(p)) queueNutrition(p.id);
         save();
         const card = el.closest('.inbox-card');
         card?.classList.add('leaving');
         setTimeout(render, card ? 180 : 0);
         toast(`${p.shop} → ${CAT[p.category].name}`, {
-          label: 'Undo', run: () => { p.category = null; save(); render(); },
+          label: 'Undo', run: () => { p.category = null; refreshNutriState(p); save(); render(); },
         });
         break;
       }
@@ -1441,6 +1949,26 @@ Reply with JSON only, in exactly this shape:
         data.settings.aiModel = el.dataset.model === 'cheap' ? 'cheap' : 'free';
         save(); render();
         break;
+      case 'food-shift': ui.foodOffset = Math.min(0, ui.foodOffset + Number(el.dataset.dir)); render(); break;
+      case 'retry-nutri':
+      case 'estimate-old': {
+        if (!getKey()) { location.hash = '#settings'; toast('Add your OpenRouter key first.'); break; }
+        const list = data.payments.filter(p => isFoodPayment(p) && p.items.length
+          && (action === 'retry-nutri' ? p.nutri === 'error' : p.nutri === null));
+        list.forEach(p => { p.nutri = 'pending'; p.nutriError = null; });
+        save(); render();
+        list.forEach(p => queueNutrition(p.id));
+        break;
+      }
+      case 'skip-dish': {
+        const p = data.payments.find(x => x.id === id);
+        if (p) { p.nutri = 'skipped'; save(); render(); }
+        break;
+      }
+      case 'dismiss-recap':
+        data.settings.recapDismissed = el.dataset.week;
+        save(); render();
+        break;
       case 'remove-key':
         if (confirm('Remove your OpenRouter key from this device? You can add it again any time.')) {
           setKey(''); render(); toast('API key removed');
@@ -1453,7 +1981,7 @@ Reply with JSON only, in exactly this shape:
         save(); render(); toast('Reminder snoozed until tomorrow');
         break;
       case 'wipe':
-        if (confirm('Delete ALL Vida payments on this device? This cannot be undone unless you have a backup. (Your API key is kept; remove it under Receipt reading.)')
+        if (confirm('Delete ALL Vida data on this device (payments, people and your profile)? This cannot be undone unless you have a backup. (Your OpenRouter key is kept; remove it under Receipt reading.)')
           && confirm('Are you sure? Every payment will be permanently deleted.')) {
           data = fresh(); save(); render(); toast('All data deleted');
         }
@@ -1462,13 +1990,34 @@ Reply with JSON only, in exactly this shape:
   });
 
   document.addEventListener('submit', e => {
+    if (e.target.id === 'profile-form') {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      data.profile = normaliseProfile(f);
+      save(); render();
+      const missing = ['age', 'sex', 'height', 'weight'].filter(k => !data.profile[k]);
+      toast(missing.length ? `Saved. Add ${missing.join(', ')} for better amounts.` : 'Saved your details');
+      return;
+    }
+    if (e.target.classList.contains('dish-form')) {
+      e.preventDefault();
+      const p = data.payments.find(x => x.id === e.target.dataset.id);
+      const dish = cleanDish(new FormData(e.target).get('dish'));
+      if (!p || !dish) return;
+      p.items = [normaliseItem({ name: dish, qty: 1, price: p.amount, owner: ME }, p.people)];
+      if (refreshNutriState(p)) queueNutrition(p.id);
+      save(); render();
+      toast(`Added to ${p.shop}`);
+      return;
+    }
     if (e.target.id !== 'key-form') return;
     e.preventDefault();
     const key = $('#key-input').value.trim();
     if (!/^sk-or-[\w-]{20,}$/.test(key)) { toast('That doesn’t look like an OpenRouter key (it starts with sk-or-).'); return; }
     if (!setKey(key)) { toast('Couldn’t save the key on this device.'); return; }
     render();
-    toast('API key saved on this device');
+    toast('OpenRouter key saved on this device');
+    requeueNutrition(true);
   });
 
   document.addEventListener('input', e => {
@@ -1518,6 +2067,17 @@ Reply with JSON only, in exactly this shape:
 
   // Older saves had no split/items fields; store the upgraded shape once.
   if (data.payments.length) save();
+
+  /** Start estimates that were interrupted (or waiting for a key). */
+  function requeueNutrition(includeNeedsKey = false) {
+    if (!getKey()) return;
+    for (const p of data.payments) {
+      if (includeNeedsKey && p.nutri === 'needs-key') p.nutri = 'pending';
+      if (p.nutri === 'pending') queueNutrition(p.id);
+    }
+    save();
+  }
+  requeueNutrition(true);
 
   route();
   handleIncoming();
