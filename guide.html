@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How to use Vida</title>
+  <meta name="description" content="A step-by-step guide to Vida: spending and food insights, kept on your phone.">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --bg: #f6f6f3; --surface: #ffffff; --surface-2: #efefeb; --text: #17181a; --muted: #6b6f76;
+      --line: #e3e3de; --accent: #0f7a68; --accent-soft: #e1f1ed; --accent-ink: #ffffff;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0f1110; --surface: #191c1b; --surface-2: #232726; --text: #f1f2f0; --muted: #9aa09d;
+        --line: #2c302f; --accent: #3cc3a6; --accent-soft: #14302a; --accent-ink: #06231d;
+        color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0f1110; --surface: #191c1b; --surface-2: #232726; --text: #f1f2f0; --muted: #9aa09d;
+      --line: #2c302f; --accent: #3cc3a6; --accent-soft: #14302a; --accent-ink: #06231d;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); }
+    header {
+      max-width: 980px; margin: 0 auto;
+      padding: calc(env(safe-area-inset-top) + 28px) 16px 8px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .brand img { width: 44px; height: 44px; border-radius: 11px; }
+    .brand span { font-weight: 700; font-size: 18px; }
+    h1 { font-size: clamp(32px, 7vw, 48px); line-height: 1.1; letter-spacing: -.03em; margin: 0 0 12px; }
+    .lede { font-size: 19px; color: var(--muted); max-width: 46ch; margin: 0 0 20px; }
+    .cta { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 12px;
+      font-weight: 600; text-decoration: none; font-size: 16px;
+    }
+    .btn.primary { background: var(--accent); color: var(--accent-ink); }
+    .btn.secondary { background: var(--surface-2); color: var(--text); }
+
+    nav.toc {
+      max-width: 980px; margin: 22px auto 0; padding: 0 16px;
+      display: flex; flex-wrap: wrap; gap: 8px;
+    }
+    nav.toc a {
+      text-decoration: none; color: var(--text); background: var(--surface); border: 1px solid var(--line);
+      padding: 7px 12px; border-radius: 999px; font-size: 14px; font-weight: 500;
+    }
+
+    main { max-width: 980px; margin: 0 auto; padding: 8px 16px 64px; }
+    section.step {
+      display: grid; grid-template-columns: 1fr; gap: 20px; align-items: start;
+      padding: 36px 0; border-bottom: 1px solid var(--line);
+    }
+    @media (min-width: 760px) {
+      section.step { grid-template-columns: 1fr 300px; gap: 48px; }
+      section.step.flip { grid-template-columns: 300px 1fr; }
+      section.step.flip .phones { order: -1; }
+    }
+    .num {
+      display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+      background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 15px; margin-bottom: 8px;
+    }
+    h2 { font-size: 26px; letter-spacing: -.02em; margin: 0 0 8px; line-height: 1.2; }
+    .step p { margin: 0 0 12px; }
+    ol, ul { margin: 0 0 12px; padding-left: 22px; }
+    li { margin: 6px 0; }
+    .tip {
+      background: var(--accent-soft); border-radius: 14px; padding: 12px 14px; font-size: 15px; margin: 12px 0 0;
+    }
+    .phones { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    figure { margin: 0; width: 280px; max-width: 100%; }
+    .phones.two figure { width: calc(50% - 7px); max-width: 220px; }
+    .phone {
+      width: 100%; border-radius: 30px; overflow: hidden; background: var(--surface);
+      border: 6px solid #1c1d1f; box-shadow: 0 18px 40px rgba(0,0,0,.14);
+    }
+    .phone img { display: block; width: 100%; height: auto; }
+    figcaption { text-align: center; font-size: 13px; color: var(--muted); margin-top: 8px; }
+    @media (min-width: 760px) {
+      section.step:has(.phones.two) { grid-template-columns: 1fr 460px; }
+      section.step.flip:has(.phones.two) { grid-template-columns: 460px 1fr; }
+    }
+    kbd {
+      font: 600 14px -apple-system, system-ui, sans-serif; padding: 1px 7px; border-radius: 6px;
+      background: var(--surface); border: 1px solid var(--line);
+    }
+    footer { max-width: 980px; margin: 0 auto; padding: 0 16px 48px; color: var(--muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="icons/icon-192.png" alt=""><span>Vida</span></div>
+    <h1>How to use Vida</h1>
+    <p class="lede">Track where your money goes and what you're actually eating, from the receipts you already get. Everything stays on your phone.</p>
+    <div class="cta">
+      <a class="btn primary" href="./?demo=1">🎬 Try the demo</a>
+      <a class="btn secondary" href="./">Open Vida</a>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="Sections">
+    <a href="#install">Install</a>
+    <a href="#add">Add a payment</a>
+    <a href="#receipts">Receipts</a>
+    <a href="#split">Split a bill</a>
+    <a href="#spending">Spending</a>
+    <a href="#food">Food</a>
+    <a href="#settings">Settings</a>
+  </nav>
+
+  <main>
+    <section class="step" id="install">
+      <div>
+        <span class="num">1</span>
+        <h2>Put Vida on your home screen</h2>
+        <ol>
+          <li>Open <strong>biaaaaaa12.github.io/vida</strong> in <strong>Safari</strong> on your iPhone.</li>
+          <li>Tap the <strong>Share</strong> button, then <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
+          <li>Always open Vida from that icon: it opens full-screen, works offline, and keeps your data in one place.</li>
+        </ol>
+        <p class="tip">💡 Want to look around first? Tap <strong>Try the demo</strong>. Vida fills up with sample payments, receipts and food, with a tip on every screen. Your real data is kept safe and comes back when you tap <strong>Exit demo</strong>.</p>
+      </div>
+      <div class="phones"><figure><div class="phone"><img src="guide/img/home.png" alt="Vida's Home screen showing last week's spending of £99.92, a chart by day and spending by category" loading="lazy"></div><figcaption>Home</figcaption></figure></div>
+    </section>
+
+    <section class="step flip" id="add">
+      <div>
+        <span class="num">2</span>
+        <h2>Add a payment</h2>
+        <ol>
+          <li>Tap the green <kbd>+</kbd>.</li>
+          <li>Enter the <strong>amount</strong> and <strong>shop</strong>. Vida remembers the category you used for that shop last time.</li>
+          <li>Pick a <strong>category</strong>: Groceries, Meal out, Delivery meal, Drinks, Clothes or Transport.</li>
+          <li>In a hurry? Choose <strong>Sort later</strong>. It waits in the <strong>Inbox</strong>, where one tap sorts it.</li>
+        </ol>
+        <p class="tip">💡 Tap any payment in Home or History to edit it, or delete it (with Undo).</p>
+      </div>
+      <div class="phones two">
+        <figure><div class="phone"><img src="guide/img/add.png" alt="The Add payment form with amount £4.20, shop Pret and Drinks selected" loading="lazy"></div><figcaption>Add payment</figcaption></figure>
+        <figure><div class="phone"><img src="guide/img/inbox.png" alt="The Inbox showing a Boots payment with category buttons to sort it" loading="lazy"></div><figcaption>Inbox</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="step" id="receipts">
+      <div>
+        <span class="num">3</span>
+        <h2>Add a receipt's items</h2>
+        <p>Open <strong>Receipt, items &amp; split</strong> at the bottom of a payment. Three ways to fill in the items:</p>
+        <ul>
+          <li><strong>📋 Paste text (free):</strong> in Photos, open the receipt, press and hold on the text, tap <strong>Select All</strong> then <strong>Copy</strong>, and paste it in. Vida finds the items, prices, discounts and total on your phone. Nothing is sent anywhere.</li>
+          <li><strong>📷 Scan with AI:</strong> take or pick a photo, drag the green corners to cut out your card number and address, then tap <strong>Read receipt</strong>. It uses a free AI model through your own OpenRouter key (about 50 free a day).</li>
+          <li><strong>+ Add item:</strong> type items yourself.</li>
+        </ul>
+        <p class="tip">💡 Always check the items afterwards; you can fix any name or price.</p>
+      </div>
+      <div class="phones"><figure><div class="phone"><img src="guide/img/paste.png" alt="Receipt items found from pasted text: milk, wholemeal bread, bananas and a Clubcard saving" loading="lazy"></div><figcaption>Items from pasted text</figcaption></figure></div>
+    </section>
+
+    <section class="step flip" id="split">
+      <div>
+        <span class="num">4</span>
+        <h2>Split a bill</h2>
+        <ol>
+          <li>In <strong>Receipt, items &amp; split</strong>, choose <strong>Equally</strong> or <strong>By item</strong>.</li>
+          <li>Add who was there. By item, set each item to <strong>Me</strong>, a person, or <strong>Shared</strong>.</li>
+          <li>Choose <strong>Who paid?</strong>. If someone else paid for you, add their name and leave it on <strong>Just me</strong>.</li>
+          <li>The summary shows your share and who owes what.</li>
+        </ol>
+        <p>The <strong>People</strong> tab keeps a running balance for each person. Tap a name to see the bills, then <strong>Paid ✓</strong> or <strong>Settle all</strong> when they pay you back.</p>
+        <p class="tip">💡 Your spending totals only count <strong>your share</strong> of a split bill.</p>
+      </div>
+      <div class="phones two">
+        <figure><div class="phone"><img src="guide/img/split.png" alt="A Deliveroo order split by item with Sam: your share £17.70, Sam owes you £16.70" loading="lazy"></div><figcaption>Split by item</figcaption></figure>
+        <figure><div class="phone"><img src="guide/img/people.png" alt="The People tab: Sam owes you £37.03 across two bills, you owe Alex £10.99" loading="lazy"></div><figcaption>People</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="step" id="spending">
+      <div>
+        <span class="num">5</span>
+        <h2>See where your money goes</h2>
+        <ul>
+          <li><strong>Home</strong> shows your total for the week or month, a bar for each day, and spending by category.</li>
+          <li>Use <kbd>‹</kbd> <kbd>›</kbd> to look at earlier weeks or months.</li>
+          <li><strong>History</strong> lists every payment by day. Search for a shop, an item or a person.</li>
+        </ul>
+      </div>
+      <div class="phones"><figure><div class="phone"><img src="guide/img/history.png" alt="History grouped by day with daily totals and a search box" loading="lazy"></div><figcaption>History</figcaption></figure></div>
+    </section>
+
+    <section class="step flip" id="food">
+      <div>
+        <span class="num">6</span>
+        <h2>Understand what you eat</h2>
+        <p>Save a Groceries, Meal out, Delivery or Drinks payment with items, and Vida estimates its nutrition automatically.</p>
+        <ul>
+          <li><strong>What did you have?</strong> Meals and drinks saved without items get a quick question. Type the dish, or skip it.</li>
+          <li><strong>Last week</strong>: a recap of money and food together.</li>
+          <li><strong>Possibly low / Above the limit</strong>, then bars for calories, macros, vitamins and minerals against <em>your</em> daily amounts.</li>
+          <li><strong>Receipts this week</strong>: open one to see each item, your share, and the ingredients the AI assumed. Tap <strong>Edit ingredients</strong> to correct them, then <strong>↻ Re-estimate</strong>.</li>
+        </ul>
+        <p class="tip">💡 Groceries are spread over the 7 days after you buy them. These are estimates for guidance, not medical advice.</p>
+      </div>
+      <div class="phones two">
+        <figure><div class="phone"><img src="guide/img/food.png" alt="The Food tab with a 'What did you drink at Costa Coffee?' question and last week's recap" loading="lazy"></div><figcaption>Food tab</figcaption></figure>
+        <figure><div class="phone"><img src="guide/img/food-receipt.png" alt="A Dishoom receipt showing chicken ruby with your share of its nutrition and the ingredients the AI assumed" loading="lazy"></div><figcaption>Receipt breakdown</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="step" id="settings">
+      <div>
+        <span class="num">7</span>
+        <h2>Set up Settings</h2>
+        <ul>
+          <li><strong>About you:</strong> age, sex, height, weight, activity and diet, for daily amounts that fit you.</li>
+          <li><strong>Receipt reading:</strong> sign up free at <strong>openrouter.ai</strong>, create a key and paste it in. It stays on your phone and isn't included in backups.</li>
+          <li><strong>Backup:</strong> your data lives only on your phone. <strong>Export backup</strong> to iCloud Drive or Files; Vida reminds you weekly.</li>
+        </ul>
+        <p class="tip">🔒 Your payments, receipts and profile never leave your phone. Only a cropped receipt photo, or item names for nutrition, are sent to the AI when needed.</p>
+      </div>
+      <div class="phones"><figure><div class="phone"><img src="guide/img/settings.png" alt="The About you form in Settings with age, sex, height, weight, activity and diet" loading="lazy"></div><figcaption>About you</figcaption></figure></div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Vida · Built at hackday · <a href="./">Open the app</a> · <a href="./?demo=1">Try the demo</a></p>
+  </footer>
+</body>
+</html>

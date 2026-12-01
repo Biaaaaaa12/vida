@@ -4,7 +4,28 @@
    receipt reading, items, bill splitting and money owed.
    All data lives in this browser's localStorage on this device only. */
 (() => {
-  const STORAGE_KEY = 'vida:data:v1';
+  // Demo mode keeps its sample data under its own key, so your real data is never touched.
+  const REAL_KEY = 'vida:data:v1';
+  const DEMO_KEY = 'vida:demo:v1';
+  const DEMO_FLAG = 'vida:demo-on';
+  const DEMO = (() => { try { return localStorage.getItem(DEMO_FLAG) === '1'; } catch { return false; } })();
+  const STORAGE_KEY = DEMO ? DEMO_KEY : REAL_KEY;
+
+  function startDemo() {
+    try {
+      localStorage.setItem(DEMO_KEY, JSON.stringify(window.VidaDemo.build()));
+      localStorage.setItem(DEMO_FLAG, '1');
+    } catch { alert('Couldn’t start the demo: storage isn’t available.'); return; }
+    location.replace(location.pathname + '#home');
+    location.reload();
+  }
+  function exitDemo() {
+    try { localStorage.removeItem(DEMO_KEY); localStorage.removeItem(DEMO_FLAG); } catch {}
+    location.replace(location.pathname + '#home');
+    location.reload();
+  }
+  // A link like …/vida/?demo=1 opens straight into the demo.
+  if (new URLSearchParams(location.search).get('demo') === '1' && !DEMO && window.VidaDemo) { startDemo(); return; }
   const KEY_STORAGE = 'vida:openrouter-key';   // OpenRouter key, kept apart from data and never exported
   const DAY_MS = 864e5;
   const WEEK_MS = 7 * DAY_MS;
@@ -271,7 +292,7 @@
     }
   }
 
-  const getKey = () => { try { return localStorage.getItem(KEY_STORAGE) || ''; } catch { return ''; } };
+  const getKey = () => { if (DEMO) return ''; try { return localStorage.getItem(KEY_STORAGE) || ''; } catch { return ''; } };
   const setKey = k => { try { k ? localStorage.setItem(KEY_STORAGE, k) : localStorage.removeItem(KEY_STORAGE); return true; } catch { return false; } };
 
   let persistAsked = false;
@@ -394,6 +415,7 @@
       return false;
     }
     if (p.nutri === 'done' && p.nutriSig === nutriSigOf(p) && p.items.every(it => it.n)) return false;
+    if (DEMO) { p.nutri = 'skipped'; return false; }       // no AI in the demo
     p.nutri = getKey() ? 'pending' : 'needs-key';
     p.nutriError = null;
     return p.nutri === 'pending';
@@ -619,7 +641,7 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
   }
 
   function needsBackup() {
-    if (!data.payments.length) return false;
+    if (DEMO || !data.payments.length) return false;
     const s = data.settings;
     const now = Date.now();
     if (s.backupSnoozeUntil && now < new Date(s.backupSnoozeUntil).getTime()) return false;
@@ -666,7 +688,10 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
         <div class="big">👋</div>
         <h2>Welcome to Vida</h2>
         <p>Add your first payment to start seeing where your money goes.</p>
-        <button class="btn primary" type="button" data-action="add">Add a payment</button>
+        <div class="btn-row" style="justify-content:center">
+          <button class="btn primary" type="button" data-action="add">Add a payment</button>
+          ${window.VidaDemo ? '<button class="btn secondary" type="button" data-action="start-demo">Try the demo</button>' : ''}
+        </div>
       </div>`;
     }
 
@@ -862,9 +887,19 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
     const t = dailyTargets();
     return `
       ${storageOk ? '' : `<div class="banner warn"><p><strong>Storage isn’t available.</strong> This browser is blocking saving (for example in a private window), so data will be lost when you close Vida.</p></div>`}
+      <h3 class="section-title">Learn Vida</h3>
+      <section class="card">
+        <div class="btn-row">
+          <a class="btn secondary" href="guide.html">📖 How to use Vida</a>
+          ${DEMO ? '<button class="btn primary" type="button" data-action="exit-demo">Exit demo</button>'
+            : window.VidaDemo ? '<button class="btn primary" type="button" data-action="start-demo">🎬 Try the demo</button>' : ''}
+        </div>
+        <p class="muted small" style="margin-bottom:0">The demo fills Vida with sample payments, receipts, splits and food. Your real data is kept safe and comes back when you exit.</p>
+      </section>
+
       <h3 class="section-title">Receipt reading</h3>
       <section class="card">
-        ${hasKey ? `
+        ${DEMO ? `<p style="margin:0">🎬 AI scanning and nutrition estimates are off in the demo. All sample receipts already have their estimates. <strong>Paste text</strong> still works.</p>` : hasKey ? `
           <p style="margin-top:0">✅ Your OpenRouter key is saved <strong>on this device only</strong>. It isn’t included in backups.</p>
           <div class="segmented" role="group" aria-label="AI model">
             <button type="button" data-action="ai-model" data-model="free" aria-pressed="${(s.aiModel || 'free') === 'free'}">Free model</button>
@@ -976,7 +1011,7 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
       error: 'Not estimated',
       'needs-key': 'Needs key',
       'needs-dish': 'Add what you had',
-      skipped: 'Skipped',
+      skipped: DEMO ? 'Not estimated in demo' : 'Skipped',
     }[p.nutri] || 'Not estimated';
     const owners = new Map([[ME, 'you'], [SHARED, 'shared']]);
     const canAI = !!getKey() && p.nutri !== 'pending';
@@ -1151,10 +1186,27 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
 
   const VIEWS = { home: homeView, inbox: inboxView, food: foodView, people: peopleView, history: historyView, settings: settingsView };
 
+  const DEMO_TIPS = {
+    home: 'Home shows <strong>your share</strong> of spending by week or month. Tap <strong>+</strong> to add a payment, or tap one below to see it.',
+    inbox: 'Payments saved with <strong>Sort later</strong> wait here. Tap a category to sort one.',
+    food: 'Vida estimates nutrition from your receipts. Scroll down to <strong>Receipts this week</strong> and open one to see items and the ingredients the AI assumed.',
+    people: 'Split bills land here. Tap a person to see each bill and mark it <strong>Paid ✓</strong>.',
+    history: 'Every payment, grouped by day. Try searching for <strong>pizza</strong> or <strong>Sam</strong>.',
+    settings: 'When you use Vida for real, add your OpenRouter key and your details here.',
+  };
+
+  function demoBar() {
+    return `<div class="demo-bar">
+      <div><strong>🎬 Demo mode</strong><span class="small"> · sample data. Your real data is safe.</span></div>
+      <button class="btn secondary small-btn" type="button" data-action="exit-demo">Exit demo</button>
+    </div>
+    <p class="demo-tip small">💡 ${DEMO_TIPS[ui.tab]}</p>`;
+  }
+
   function render() {
     $('#title').textContent = TITLES[ui.tab];
     $$('.tab').forEach(t => t.setAttribute('aria-current', t.dataset.tab === ui.tab ? 'page' : 'false'));
-    $('#view').innerHTML = VIEWS[ui.tab]();
+    $('#view').innerHTML = (DEMO ? demoBar() : '') + VIEWS[ui.tab]();
     const n = uncategorised().length;
     const badge = $('#inbox-badge');
     badge.hidden = !n;
@@ -1570,6 +1622,11 @@ Reply with JSON only, in exactly this shape, with one entry per line and the sam
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    if (DEMO) {
+      draft.scanMsg = 'Scanning uses AI, so it’s off in the demo. Try <strong>📋 Paste text</strong> instead.';
+      renderMore();
+      return;
+    }
     if (!getKey()) {
       draft.scanMsg = 'To scan with AI, add your free OpenRouter key in <a href="#settings" data-close-sheet>Settings</a> first. Or use <strong>Paste text</strong>, which needs no key.';
       renderMore();
@@ -2037,6 +2094,10 @@ Reply with JSON only, in exactly this shape:
         data.settings.aiModel = el.dataset.model === 'cheap' ? 'cheap' : 'free';
         save(); render();
         break;
+      case 'start-demo':
+        if (confirm('Start the demo? Vida will show sample data. Your real data is kept safe and comes back when you exit.')) startDemo();
+        break;
+      case 'exit-demo': exitDemo(); break;
       case 'food-shift': ui.foodOffset = Math.min(0, ui.foodOffset + Number(el.dataset.dir)); render(); break;
       case 'retry-nutri':
       case 'estimate-old': {
@@ -2087,6 +2148,7 @@ Reply with JSON only, in exactly this shape:
         save(); render(); toast('Reminder snoozed until tomorrow');
         break;
       case 'wipe':
+        if (DEMO) { if (confirm('Reset the demo to its sample data?')) startDemo(); break; }
         if (confirm('Delete ALL Vida data on this device (payments, people and your profile)? This cannot be undone unless you have a backup. (Your OpenRouter key is kept; remove it under Receipt reading.)')
           && confirm('Are you sure? Every payment will be permanently deleted.')) {
           data = fresh(); save(); render(); toast('All data deleted');

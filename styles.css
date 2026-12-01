@@ -448,3 +448,12 @@ details.note p { margin: 6px 0 0; }
 .receipt-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 14px 12px; }
 .receipt-actions .small-btn { margin: 0; }
 .stale-note { margin: 8px 14px 0; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); color: var(--warn-ink); }
+
+/* Demo mode */
+.demo-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; margin-bottom: 8px; border-radius: 14px;
+  background: var(--text); color: var(--bg);
+}
+.demo-bar .small-btn { background: var(--bg); color: var(--text); }
+.demo-tip { margin: 0 2px 14px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); line-height: 1.45; }
