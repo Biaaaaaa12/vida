@@ -133,3 +133,4 @@ Money and food matter **equally**; linking them is the point of Vida.
 4. **AI cost:** pay-as-you-go on your API key, roughly 1p or less per scan. Vida could show a running count of scans.
 5. **API key in the browser:** stored only on your phone. Anyone with access to your unlocked phone could find it. Use a key with a low monthly spend limit.
 6. **Laptop vs phone data:** test data on the laptop won't appear on the phone. Export/import can move it if needed.
+7. **Home-screen app vs Safari storage (affects Phase 4):** on iPhone, Vida added to the home screen keeps its data separate from Vida opened in a Safari tab. A Shortcut that opens a Vida link (`?shop=…&amount=…`) may open it in Safari, so the payment would not reach the home-screen app's data. Options to investigate in Phase 4: have the Shortcut collect payments in a file or list that Vida imports when opened, or check whether newer iOS versions open home-screen web app links in the app itself.

@@ -492,7 +492,8 @@
     const touch = matchMedia('(pointer: coarse)').matches;
     if (touch && navigator.canShare?.({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title: 'Vida backup' });
+        // Share only the file: adding a title makes iOS "Save to Files" save an extra text file.
+        await navigator.share({ files: [file] });
         markBackedUp();
         toast('Backup saved');
         return;
