@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vida</title>
+  <meta name="description" content="Spending and food insights, kept on your phone.">
+  <meta name="theme-color" content="#f6f6f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1110" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Vida">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="title">Vida</h1>
+  </header>
+
+  <main id="view" tabindex="-1"></main>
+
+  <button class="fab" id="fab" type="button" aria-label="Add payment">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+
+  <nav class="tabbar" aria-label="Main">
+    <div class="tabbar-inner">
+      <a class="tab" href="#home" data-tab="home">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        <span>Home</span>
+      </a>
+      <a class="tab" href="#inbox" data-tab="inbox">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l2.5-7.5A2 2 0 0 1 7.4 4h9.2a2 2 0 0 1 1.9 1.5L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg>
+        <span>Inbox</span>
+        <b class="badge" id="inbox-badge" hidden></b>
+      </a>
+      <a class="tab" href="#history" data-tab="history">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+        <span>History</span>
+      </a>
+      <a class="tab" href="#settings" data-tab="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+        <span>Settings</span>
+      </a>
+    </div>
+  </nav>
+
+  <dialog id="sheet" aria-labelledby="sheet-title">
+    <form id="pay-form" novalidate>
+      <div class="sheet-head">
+        <h2 id="sheet-title">Add payment</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
+      <label class="field">
+        <span class="label">Amount</span>
+        <span class="amount-wrap">
+          <span class="currency">£</span>
+          <input id="f-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" required>
+        </span>
+      </label>
+
+      <label class="field">
+        <span class="label">Shop</span>
+        <input id="f-shop" name="shop" autocomplete="off" autocapitalize="words" placeholder="e.g. Tesco" list="shop-list" maxlength="80" required>
+        <datalist id="shop-list"></datalist>
+      </label>
+
+      <fieldset class="field">
+        <legend class="label">Category</legend>
+        <div class="chips" id="f-cats"></div>
+      </fieldset>
+
+      <label class="field">
+        <span class="label">Date &amp; time</span>
+        <input id="f-date" name="date" type="datetime-local" required>
+      </label>
+
+      <label class="field">
+        <span class="label">Note <em>optional</em></span>
+        <input id="f-note" name="note" maxlength="140" autocomplete="off">
+      </label>
+
+      <p class="form-error" id="f-error" role="alert" hidden></p>
+
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost danger" id="f-delete" hidden>Delete</button>
+        <button type="submit" class="btn primary" id="f-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <input type="file" id="import-file" accept="application/json,.json" hidden>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

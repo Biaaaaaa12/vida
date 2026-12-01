@@ -1,0 +1,135 @@
+# Vida — Product Requirements Document (v0.1)
+
+_Status: Draft · Owner: you · Last updated: 1 Dec 2026_
+
+## 1. Summary
+
+Vida is a personal iPhone web app that turns everyday Apple Pay spending into two kinds of insight: **where your money goes** and **what you're actually eating**. After you pay, you categorise the payment. For food purchases, you can scan the receipt so Vida lists each item, splits shared bills, and estimates nutrients. Weekly and monthly views then show spending by category alongside nutrition gaps, macros and food balance.
+
+## 2. Problem
+
+- Spending is hard to see by category (e.g. how much went on delivery this month).
+- Shared bills make it unclear what you personally spent and who owes whom.
+- There's no easy link between what you buy and what you eat, so nutrient gaps go unnoticed.
+
+Money and food matter **equally**; linking them is the point of Vida.
+
+## 3. Users
+
+- **Primary and only user:** you, on your iPhone.
+- Other people appear only as **names** in bill splits and debts. They don't use Vida.
+
+## 4. Goals and success measures (after one month of use)
+
+| Goal | Success measure |
+|---|---|
+| Capture spending reliably | 90%+ of Apple Pay payments categorised |
+| Understand spending | Can instantly answer "how much did I spend on X this month?" |
+| Improve diet | Spotted at least one nutrient gap and acted on it |
+| Keep splits fair | No forgotten debts; all splits settled or visibly outstanding |
+
+### Non-goals (for now)
+
+- Budgets, spending limits or nutrition targets (Vida shows insights only).
+- Multiple users, accounts, or syncing between devices.
+- Bank or open-banking connections.
+- Automatic Deliveroo/Uber Eats menu lookup (no public access; screenshots are used instead).
+- Medical-grade nutrition advice.
+
+## 5. Platform and architecture
+
+- **Web app** built and tested on a laptop, published to **GitHub Pages**, and used on iPhone via Safari → *Add to Home Screen*, so it opens full-screen like a normal app.
+- **Data is stored only on the iPhone** (in the browser's on-device storage). Nothing is stored on a server. Data entered on the laptop while testing stays on the laptop.
+- **The code is public on GitHub; personal data never is.**
+- **AI:** receipt reading and nutrient estimates use Anthropic's Claude API with **your own API key**, which you paste into Vida's Settings and which is stored only on the phone.
+- **Currency:** £ GBP.
+
+## 6. Features
+
+### 6.1 Payments and categories (Phase 1)
+
+- Add a payment: shop name, amount, date/time and category.
+- Categories: **Clothes, Drinks, Groceries, Meal out, Delivery meal, Transport.** You can add your own later.
+- An **"Uncategorised" inbox** for payments captured but not yet sorted.
+- Edit or delete any payment.
+
+### 6.2 Spending insights (Phase 1)
+
+- **Live dashboard:** this week's and this month's totals by category, plus a simple chart.
+- Switch between **week** and **month**, and browse previous periods.
+- Totals use **your share** of split bills, not the full bill.
+
+### 6.3 Backup (Phase 1)
+
+- **Export** all data to a backup file you can save to iCloud Drive or Files.
+- **Import** a backup to restore.
+- **Weekly reminder** inside Vida when no backup has been made for 7 days.
+
+### 6.4 Receipt scanning (Phase 2)
+
+- Attach a **photo** of a paper receipt or a **screenshot** of a delivery app order.
+- **Crop before sending**, so card numbers or addresses can be cut out first.
+- Photos go to the AI **only when you tap Scan**. Vida doesn't keep the image after the scan unless you choose to.
+- The AI returns a list of items with name, quantity and price, which you can check and edit.
+- **No receipt?** Type the dish name (e.g. "chicken katsu curry"), and the AI estimates its ingredients and nutrients.
+
+### 6.5 Bill splitting and money owed (Phase 2)
+
+- Split a payment **equally** between people, or **item by item** by ticking which receipt items were yours.
+- Vida records **your actual spend** for spending totals and **your items** for nutrition.
+- Track **who owes you** and **who you owe**, by name.
+- **Total per person** (e.g. "Sam owes you £23.40 across 3 bills").
+- **Mark as paid back** to settle a debt.
+
+### 6.6 Food items and nutrition (Phase 2 → 3)
+
+- Each food item is saved with estimated **calories, protein, carbs, fat, fibre** and key **vitamins and minerals** (e.g. iron, vitamin C, calcium, B12, vitamin D).
+- **Groceries:** nutrients are **spread evenly over 7 days** from the purchase date. Shared groceries can be split equally or item by item, and only your share counts.
+- **Meals out / delivery:** counted on the day of the meal.
+
+### 6.7 Nutrition insights and weekly recap (Phase 3)
+
+- **Possibly missing:** vitamins and minerals that look low compared with general UK guidelines (estimates only).
+- **Calories and macros:** daily and weekly protein, carbs, fat and calories.
+- **Food balance:** fruit and veg portions, and how often you ate out or ordered delivery.
+- **Weekly recap** screen highlighting money and food together, e.g. "Delivery was 38% of food spend; fibre was low on 5 of 7 days."
+- A clear note that the figures are estimates, not medical advice.
+
+### 6.8 Apple Pay capture (Phase 4)
+
+- An **iPhone Shortcuts automation** runs on each Wallet/Apple Pay payment and passes the shop name and amount to Vida.
+- **Preferred behaviour:** a notification to tap when convenient.
+- **Known risk:** tapping a Shortcuts notification usually opens the Shortcuts app, not Vida. **Fallback to test:** a quick pop-up from the Shortcut right after paying, with *Categorise now* opening Vida pre-filled and *Later* saving the payment to Vida's Uncategorised inbox.
+- Setup instructions are included in Vida.
+
+## 7. Design
+
+- **Clean and minimal:** calm, simple finance-app look with a single accent colour.
+- Designed for **iPhone first**, usable one-handed, and works on a laptop for testing.
+- Supports **light and dark mode**.
+- Adding a payment takes **at most 3 taps** when the shop and amount are pre-filled.
+
+## 8. Privacy and security
+
+- All personal data and the API key stay on the iPhone.
+- Only cropped receipt images or typed dish names are sent to Anthropic, and only when you tap Scan or Estimate.
+- No analytics, tracking or third-party scripts that see your data.
+- Clearing Safari website data deletes Vida's data, which is why backups and reminders matter.
+
+## 9. Build phases
+
+| Phase | Scope |
+|---|---|
+| **1** | Add and categorise payments, Uncategorised inbox, weekly/monthly dashboard, export/import, backup reminder, home-screen install |
+| **2** | Receipt photo/screenshot scanning with crop, item lists, dish-name estimates, splits (equal and itemised), money owed both ways, settle up |
+| **3** | Nutrient estimates per item, 7-day grocery spread, nutrition insights, weekly recap |
+| **4** | Apple Pay Shortcut automation and in-app setup guide |
+
+## 10. Risks and open questions
+
+1. **Notification → Vida:** can a Shortcut notification open Vida directly? Needs testing on your iPhone; the pop-up fallback is defined above.
+2. **Data loss:** on-device storage can be wiped by clearing Safari data, or by iOS if the app goes unused for a long time. This is mitigated by backups and reminders; syncing could be considered later.
+3. **AI accuracy:** receipt abbreviations (e.g. "TSCO CHKN BRST") and nutrient estimates may be wrong. You can always review and edit.
+4. **AI cost:** pay-as-you-go on your API key, roughly 1p or less per scan. Vida could show a running count of scans.
+5. **API key in the browser:** stored only on your phone. Anyone with access to your unlocked phone could find it. Use a key with a low monthly spend limit.
+6. **Laptop vs phone data:** test data on the laptop won't appear on the phone. Export/import can move it if needed.
